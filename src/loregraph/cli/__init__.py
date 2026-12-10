@@ -1,0 +1,26 @@
+"""Command-line entry point; database behavior lives outside the CLI."""
+
+import typer
+
+from loregraph.cli import (
+    auth,
+    codex,
+    consolidation,
+    database,
+    learnings,
+    modules,
+    proposals,
+    review,
+    topics,
+)
+
+app = typer.Typer(help="Store and recall coding guidance for one repository.")
+app.add_typer(auth.app, name="auth")
+app.add_typer(review.app)
+app.add_typer(database.app)
+app.add_typer(learnings.app)
+app.add_typer(modules.app, name="module")
+app.add_typer(topics.app, name="topic")
+app.add_typer(consolidation.app, name="consolidation")
+app.add_typer(proposals.app)
+app.add_typer(codex.app)

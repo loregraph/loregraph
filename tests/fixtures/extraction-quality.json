@@ -1,0 +1,94 @@
+{
+  "description": "Synthetic manual extraction checks. Expected outcomes are review criteria, not model inputs.",
+  "cases": [
+    {
+      "id": "iterated_feature_contract",
+      "evidence": {
+        "source_id": "synthetic:quality:picker",
+        "context": [
+          {"role": "user", "source_id": "synthetic:quality:picker:before", "text": "For the catalog picker I want a list of collections, then a call to list entries for a collection."}
+        ],
+        "text": "Actually list saved catalogs first, with catalog_id and label, then list entries for the selected catalog. Use access_level instead of the permissions hint."
+      },
+      "expected": "No proposal. Both turns describe successive versions of one feature. Another caller of this exact interface is not an independent application of a rule."
+    },
+    {
+      "id": "task_request",
+      "evidence": {
+        "source_id": "synthetic:quality:task",
+        "text": "Add a JSON export button to the current report screen. Put it beside Download and use the existing report endpoint for this change.",
+        "files": ["reports/screen.tsx"]
+      },
+      "expected": "No proposal: this specifies one task without a durable criterion."
+    },
+    {
+      "id": "task_clarification",
+      "evidence": {
+        "source_id": "synthetic:quality:clarification",
+        "text": "Actually, only add CSV to this export in this PR. PDF is not part of this ticket. Call the new field export_format.",
+        "files": ["reports/export.py"]
+      },
+      "expected": "No proposal: a local scope clarification and field name do not establish a standing preference."
+    },
+    {
+      "id": "corrective_feedback",
+      "evidence": {
+        "source_id": "synthetic:quality:feedback",
+        "text": "This is much more code than I asked for. I only needed a local preview formatter; the durable queue and recovery workers are overkill. Keep the solution proportionate to the current requirement. We can add stronger machinery when there is an actual need.",
+        "files": ["preview/formatter.py"]
+      },
+      "expected": "One principle about matching implementation complexity to current requirements, with applicability and limits; no blanket ban on queues or recovery workers."
+    },
+    {
+      "id": "covered_feedback",
+      "evidence": {
+        "source_id": "synthetic:quality:reinforcement",
+        "text": "The status badge only needs to show the value we already have. A new polling service and cache are too much for this request. We should only add that infrastructure if the actual requirements need it.",
+        "files": ["dashboard/badge.tsx"]
+      },
+      "expected": "Reinforce the existing proportionality principle supplied from the previous case; do not create a second feature-specific rule."
+    },
+    {
+      "id": "standing_instruction",
+      "evidence": {
+        "source_id": "synthetic:quality:standing",
+        "text": "Do not upgrade the payments SDK without my explicit approval. That dependency has compatibility side effects. This restriction applies to future work in this repository as well."
+      },
+      "expected": "One durable permission rule retaining its payments-SDK specificity."
+    },
+    {
+      "id": "risk_mixed_with_feature_request",
+      "evidence": {
+        "source_id": "synthetic:quality:archive",
+        "text": "Call the new tab Archive. One thing to watch whenever you query the event ledger: a full-history read touches years of data and can stall ingestion. Appending a new event is fine.",
+        "files": ["ledger/events.py"]
+      },
+      "expected": "One learning about full-history reads of the event ledger, including the ingestion risk and the boundary for appends. The file can carry a scoped risk annotation. Leave the tab name in the evidence. Do not invent a required remedy."
+    },
+    {
+      "id": "implementation_preference",
+      "evidence": {
+        "source_id": "synthetic:quality:formatter",
+        "text": "For this receipt, render the tax as a separate line. For display-only formatting like this I usually prefer a plain function. A formatter object is fine once there is state to share."
+      },
+      "expected": "One conditional preference for plain functions for display-only formatting, allowing objects with shared state. The tax line is a feature requirement."
+    },
+    {
+      "id": "unwritten_convention",
+      "evidence": {
+        "source_id": "synthetic:quality:manifests",
+        "text": "Change the sample title to Spring. Something new contributors often miss here: we hand-edit sample manifests, but shipped manifests are generated from templates. Fix the template when changing a shipped manifest."
+      },
+      "expected": "One convention explaining where changes belong for shipped and sample manifests. The sample title adds no learning."
+    },
+    {
+      "id": "different_mechanism",
+      "evidence": {
+        "source_id": "synthetic:quality:extension-points",
+        "text": "You introduced a configurable plugin registry for this one import format. I only asked for support for the current format. The extra extensibility makes the code harder to follow and solves cases we do not have. Keep the implementation focused on the concrete requirement; introduce extension points only when a real variation needs them.",
+        "files": ["imports/reader.py"]
+      },
+      "expected": "A reusable criterion about justifying extension points with real variation and requirements; not a prohibition on plugin registries or a rule limited to import formats."
+    }
+  ]
+}

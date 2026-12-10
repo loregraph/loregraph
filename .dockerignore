@@ -1,0 +1,16 @@
+**
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+!src/loregraph/
+!src/loregraph/**/
+!src/loregraph/**/*.py
+!web/
+!web/explorer/
+!web/explorer/package*.json
+!web/explorer/tsconfig.json
+!web/explorer/index.html
+!web/explorer/src/
+!web/explorer/src/**

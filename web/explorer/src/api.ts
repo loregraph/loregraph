@@ -1,0 +1,92 @@
+import { useEffect, useState } from "react";
+
+import type { components } from "./schema";
+
+type Model = components["schemas"];
+export type Actor = Model["Actor"];
+export type LearningRef = Model["LearningRef"];
+export type Rule = Model["GuidanceContent"];
+export type Evidence = Model["Evidence"];
+export type Citation = Model["EvidenceCitation"];
+export type Reference = Model["EvidenceReference"];
+export type Learning = Model["Learning"];
+export type LearningPage = Model["LearningPage"];
+export type Module = Model["ModuleInput"];
+export type GraphNode = Model["GraphNode"];
+export type GraphNetwork = Model["GraphNetwork"];
+export type GraphQuery = Model["GraphQuery"];
+export type GraphRelationship = Model["GraphRelationship"];
+export type NodeKind = Model["NodeKind"];
+export type Neighbor = Model["GraphNeighbor"];
+export type GraphPage = Model["GraphPage"];
+export type ReviewKind = Model["ReviewKind"];
+export type ReviewPage = Model["ReviewPage"];
+export type Proposal = Model["Proposal"];
+export type Candidate = Model["SynthesisLearning"];
+export type Decision = Model["ConsolidationDecision"];
+export type Consolidation = Model["Consolidation"];
+export type HistoryPage = Model["ConsolidationHistoryPage"];
+export type HistoryOutcome = Model["HistoryOutcome"];
+export type ReviewStatus = Model["ReviewStatus"];
+export type ProposalEdit = Model["ProposalEdit"];
+export type ConsolidationEdit = Model["ConsolidationEdit"];
+export type ReviewRequest = Model["ReviewRequest"];
+export type ScopeTag = Model["ScopeTag"];
+export type Topic = Model["Topic"];
+export type TopicAssignment = Model["TopicAssignment"];
+
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+export async function api<T>(path: string, signal?: AbortSignal, init?: RequestInit, prefix = "api/explorer"): Promise<T> {
+  const response = await fetch(prefix + path, { ...init, signal });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    const details = Array.isArray(data?.detail)
+      ? data.detail.map((issue: { msg: string }) => issue.msg).join(" ")
+      : data?.detail || "LoreGraph could not complete the request.";
+    throw new ApiError(response.status, details);
+  }
+  return response.json() as Promise<T>;
+}
+
+export function useResource<T>(path: string | null, version = 0, prefix = "api/explorer") {
+  const key = path ? `${version}:${path}` : "";
+  const [result, setResult] = useState<{ key: string; data?: T; error?: string; status?: number }>({ key: "" });
+  useEffect(() => {
+    if (!path) return;
+    const controller = new AbortController();
+    api<T>(path, controller.signal, undefined, prefix).then(
+      (data) => {
+        if (!controller.signal.aborted) setResult({ key, data });
+      },
+      (error: Error) => {
+        if (!controller.signal.aborted) setResult({ key, error: error.message, status: error instanceof ApiError ? error.status : undefined });
+      },
+    );
+    return () => controller.abort();
+  }, [key, path, prefix]);
+  return result.key === key ? result : { key };
+}
+
+export type Navigate = (changes: Record<string, string | number | null>, replace?: boolean) => void;
+export type OpenRevision = (ref: LearningRef) => void;
+export type GraphFocus =
+  | { kind: "revision"; identifier: string; revision: number }
+  | { kind: Exclude<NodeKind, "revision">; identifier: string };
+export type OpenGraph = (focus: GraphFocus) => void;
+export type OpenTopic = (topicId: string) => void;
+export const humanize = (value: string) => value.replaceAll("_", " ");
+
+export function graphPath(focus: GraphFocus, offset = 0) {
+  const query = new URLSearchParams({
+    kind: focus.kind,
+    identifier: focus.identifier,
+    offset: String(offset),
+  });
+  if (focus.kind === "revision") query.set("revision", String(focus.revision));
+  return "/graph?" + query;
+}

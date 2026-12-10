@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you cite LoreGraph, please use this information."
+type: software
+title: LoreGraph
+authors:
+  - family-names: Costa
+    given-names: Agustín
+license: MIT
+repository-code: https://github.com/agustincosta/loregraph

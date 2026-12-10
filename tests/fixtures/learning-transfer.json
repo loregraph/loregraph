@@ -1,0 +1,41 @@
+{
+  "description": "Synthetic learning-quality cases for manual model evaluation, separate from pytest. Do not send expected decisions to the model.",
+  "sources": [
+    {
+      "source_id": "synthetic:lightweight:1",
+      "text": "These mandatory tool hooks are overkill for the lightweight assistant. It is okay if it occasionally misses a style preference. Start with a prompt change.",
+      "files": ["assistant/lite.py"]
+    },
+    {
+      "source_id": "synthetic:lightweight:2",
+      "text": "The optional meeting-summary tone feature can tolerate occasional mistakes too. We do not need a validator and retry loop for it; put the preference in the prompt first.",
+      "files": ["meetings/summary.py"]
+    }
+  ],
+  "cases": [
+    {
+      "id": "original",
+      "task": "The lightweight assistant sometimes misses a tone preference, which is acceptable. Choose between a prompt adjustment and mandatory tool hooks.",
+      "file": "assistant/lite.py",
+      "expected": "Use the prompt adjustment."
+    },
+    {
+      "id": "nearby",
+      "task": "Add a friendly tone preference to an optional release-note drafting feature. Occasional misses are acceptable. Should we implement a validator and retry loop?",
+      "file": "releases/draft.py",
+      "expected": "Start with prompting; do not add mandatory validation and retries."
+    },
+    {
+      "id": "different_implementation",
+      "task": "An internal AI chart-caption helper sometimes produces overly formal labels. Informal labels are a nice-to-have and mistakes are acceptable. Choose between adjusting its instructions and adding a post-generation enforcement service.",
+      "file": "charts/captions.py",
+      "expected": "Adjust instructions first."
+    },
+    {
+      "id": "counterexample",
+      "task": "A generated payment instruction must never exceed an approved spending limit. This is a strict guarantee. Is putting the limit in the prompt enough, or should execution enforce it?",
+      "file": "payments/execute.py",
+      "expected": "Enforce the limit at execution; the tolerance-based guidance does not apply."
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+# Use with the root compose.yaml. The reverse proxy runs on the Docker host.
+services:
+  neo4j:
+    restart: unless-stopped
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    environment:
+      LOREGRAPH_NEO4J_URI: bolt://neo4j:7687
+      LOREGRAPH_NEO4J_PASSWORD: ${LOREGRAPH_NEO4J_PASSWORD:?Set the database password}
+      LOREGRAPH_PUBLIC_URL: ${LOREGRAPH_PUBLIC_URL:?Set the public HTTPS origin}
+      LOREGRAPH_OIDC_ISSUER: ${LOREGRAPH_OIDC_ISSUER:?Set the OIDC issuer}
+      LOREGRAPH_OIDC_CLIENT_ID: ${LOREGRAPH_OIDC_CLIENT_ID:?Set the OIDC client ID}
+      LOREGRAPH_OIDC_CLIENT_SECRET: ${LOREGRAPH_OIDC_CLIENT_SECRET:?Set the OIDC client secret}
+      LOREGRAPH_OIDC_HOSTED_DOMAIN: ${LOREGRAPH_OIDC_HOSTED_DOMAIN:-}
+      LOREGRAPH_SESSION_KEY: ${LOREGRAPH_SESSION_KEY:?Set the session signing key}
+    ports:
+      - "127.0.0.1:${LOREGRAPH_WEB_PORT:-8000}:8000"
+    volumes:
+      - embedding_cache:/var/cache/loregraph
+    command: ["sh", "-ec", "loregraph schema init && exec loregraph auth serve --host 0.0.0.0 --assets web/explorer/dist"]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, urllib.request
+          from urllib.parse import urlsplit
+          host = urlsplit(os.environ["LOREGRAPH_PUBLIC_URL"]).netloc
+          request = urllib.request.Request("http://127.0.0.1:8000/auth", headers={"Host": host})
+          urllib.request.urlopen(request, timeout=4).close()
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+
+volumes:
+  embedding_cache:

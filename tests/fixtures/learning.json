@@ -1,0 +1,8 @@
+{
+  "guidance": "Use background jobs for parallel database work.",
+  "rationale": "Keep connection demand within configured worker concurrency.",
+  "evidence": {
+    "source_id": "fixture:review:1:comment:1",
+    "text": "  Do not start raw threads that query the database.\nUse background jobs instead.\n"
+  }
+}

@@ -1,0 +1,29 @@
+services:
+  neo4j:
+    image: neo4j:2026.10.2
+    ports:
+      - "127.0.0.1:${LOREGRAPH_HTTP_PORT:-7474}:7474"
+      - "127.0.0.1:${LOREGRAPH_BOLT_PORT:-7687}:7687"
+    environment:
+      NEO4J_AUTH: "neo4j/${LOREGRAPH_NEO4J_PASSWORD:?Copy .env.example to .env first}"
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    volumes:
+      - neo4j_data:/data
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - --spider
+        - --quiet
+        - --timeout=4
+        - http://localhost:7474
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+    stop_grace_period: 30s
+
+volumes:
+  neo4j_data:

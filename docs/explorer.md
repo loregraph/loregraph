@@ -1,0 +1,100 @@
+# Use the learning explorer
+
+Browse rules and their evidence, follow graph connections and review proposed changes. The screenshots use fictional checkout feedback.
+
+## Explore learnings and review changes
+
+Build the React explorer with Node 22.12 or later, then start it from the
+LoreGraph checkout.
+
+```sh
+npm --prefix web/explorer ci
+npm --prefix web/explorer run build
+uv run --extra web loregraph explorer
+```
+
+Open [the learning explorer](http://127.0.0.1:8502). Use `--env-file` to choose
+the repository's local Neo4j configuration, or `--port` to change the loopback
+port. `loregraph review` opens the same app. Python serves the compiled assets
+and API from one process. Node is only needed for the build.
+
+For a shared repository, build the same assets on the LoreGraph host and run
+`uv run --extra web loregraph auth serve`. Members open the project base URL
+(for example, `https://loregraph.example.com/projects/billing/` on a multi-project host)
+and sign in. Both commands accept `--assets /path/to/dist` when the build is
+outside the checkout.
+
+- **Learnings** searches active guidance, conditions, reasons, and limits
+  using recall's full-text index and matches exact topic names. Browse without a
+  search term to see retired and superseded rules. Filter by exact file scope,
+  module, topic, risk, scope tag, lifecycle, or creator. Choose **Unknown** for
+  older learnings without attribution.
+- Open a learning to read its guidance and evidence. **Related** lists the
+  selected revision's files, modules, scope assessments, and linked learnings.
+  Click a file or module to find other learnings connected to it. **Copy link**
+  pins the revision. On desktop, scroll the results and learning detail
+  independently.
+- **Graph** shows all saved learning revisions, evidence, files, modules, and
+  topics in one interactive view. Historical, retired, and superseded revisions
+  appear here alongside searchable ones. Select a node to see its connections,
+  scope tags, topics, and recorded author or evidence submitter where applicable.
+  Toggle node types and relationships to narrow the view. Find a node by name or
+  guidance, or choose **Open in graph** to start from a specific revision. Use
+  **Fit view** to frame the visible graph. Zoom in to read short node labels.
+  The browser positions nodes using the links between them and leaves space
+  between nearby dots.
+  The editor above the local graph runs read-only Cypher queries that return
+  nodes, relationships, or paths. Query errors appear under the editor and the
+  current graph stays in view. **Show full graph** clears a successful result.
+  Use Neo4j Browser when you need tables or query plans.
+- **Review queue** shows pending extraction proposals and consolidations.
+  Open a consolidation to compare **Candidate A** and **Candidate B** with the
+  **Proposed result**. Each card explains what would change and links to the
+  pinned rule and its evidence. **Edit wording** saves a draft before approval. **Accept**
+  and **Dismiss** apply to the version you read. If the version changed,
+  reload and review the updated wording.
+- **History** separates automatic keeps, accepted changes, and dismissed
+  proposals. It shows 25 learning pairs at a time, with the latest
+  comparison first and earlier comparisons available in the same card.
+
+Workers populate the queue separately. Refresh to load their latest work.
+If you change a Python API model, regenerate the frontend types with
+`npm --prefix web/explorer run types:generate` before rebuilding.
+
+![A rule connected to supporting evidence, a module and a topic](images/repository-graph.png)
+
+### Organize learnings by topic
+
+Topics group learnings about the same subject across files and modules. Each
+repository maintains its own optional list. A person or an agent with CLI
+access on the database host can add an entry explicitly. Run `schema init` once
+when upgrading an existing graph to add the topic constraints.
+
+```sh
+uv run loregraph schema init
+uv run loregraph topic add "Authorization" --description "Permission checks and access decisions."
+uv run loregraph topic list
+```
+
+Open a learning and choose **Related → Topics → Edit topics** to assign existing
+topics. Click a topic to browse all learnings about it, or combine the **Topic**
+filter with file, module, or risk filters. In **Graph**, a topic connects to the
+current revision of each learning through an `ABOUT` edge. Topic assignments
+stay with the learning across revisions. The MCP schemas list the current topic
+names as enum choices. `topics` also shows their descriptions. Select existing
+names in `remember.request.topic_names`. An ordinary revision keeps the topics.
+To reclassify while revising, use `topic_assignment` with the names you inspected
+and the new list. Topic creation stays a separate trusted-host action. Refresh
+the tool list or reconnect an agent whose client caches the schema.
+
+```sh
+uv run loregraph recall --topic "Authorization" --explain
+uv run loregraph recall path/to/controller.rb --query "Change endpoint access" --topic "Authorization"
+```
+
+Topic-only recall follows topic links to current guidance and reports
+`scope_checked: false`. Add files to check exact and module scopes and apply
+exceptions. With files or task text, selected topics help rank results while
+other relevant guidance remains eligible. Recalled learnings show their
+assigned topics. Use `remember --topic` or `remember-json` to save with topics,
+and `revise-json` to submit a revision with a topic assignment.
