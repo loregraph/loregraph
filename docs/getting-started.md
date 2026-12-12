@@ -103,7 +103,7 @@ Open [the local explorer](http://127.0.0.1:8502), select the receipt rule, and
 expand **Original source** under **Source evidence**. The image below shows the
 same rule in a larger fictional graph.
 
-![Checkout receipt rule with the original review quote](images/learning-and-evidence.png)
+![Learnings screen with the checkout receipt rule selected, showing its condition, reason and the original review quote](images/learning-and-evidence.png)
 
 Press Ctrl-C to stop the explorer. Run `docker compose stop` to pause the
 database and keep its data. Restart it with `docker compose up -d --wait`.

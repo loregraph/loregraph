@@ -178,7 +178,8 @@ scan revisits current revisions. It archives older machine decisions and pending
 work under the Neo4j label `ArchivedConsolidation`. Fresh comparisons have new
 IDs, so an open review page cannot approve a replacement by mistake. Human
 acceptances and dismissals stay in history and close those exact revision pairs.
-The review page shows which prompt version produced each comparison.
+Hover over **Proposed by** on the review page to see which prompt version
+produced the comparison.
 It is a candidate heuristic, not an exhaustive comparison of every rule pair.
 
 ```sh

@@ -32,6 +32,11 @@ export type ProposalEdit = Model["ProposalEdit"];
 export type ConsolidationEdit = Model["ConsolidationEdit"];
 export type ReviewRequest = Model["ReviewRequest"];
 export type ScopeTag = Model["ScopeTag"];
+export type RiskLevel = Model["RiskLevel"];
+export type EvidenceStance = Model["EvidenceStance"];
+export type LearningStatus = Model["LearningStatus"];
+export type ConsolidationAction = Model["ConsolidationAction"];
+export type JobStatus = Model["JobStatus"];
 export type Topic = Model["Topic"];
 export type TopicAssignment = Model["TopicAssignment"];
 
@@ -72,6 +77,14 @@ export function useResource<T>(path: string | null, version = 0, prefix = "api/e
   return result.key === key ? result : { key };
 }
 
+/** Returns the newest defined value, or the last one from the same scope while the next is loading. */
+export function useLastDefined<T>(value: T | undefined, scope = "") {
+  const [last, setLast] = useState<{ scope: string; value?: T }>({ scope, value });
+  // Updating during render keeps the previous value on screen without an empty frame.
+  if (value !== undefined && (value !== last.value || scope !== last.scope)) setLast({ scope, value });
+  return value ?? (last.scope === scope ? last.value : undefined);
+}
+
 export type Navigate = (changes: Record<string, string | number | null>, replace?: boolean) => void;
 export type OpenRevision = (ref: LearningRef) => void;
 export type GraphFocus =
@@ -79,7 +92,10 @@ export type GraphFocus =
   | { kind: Exclude<NodeKind, "revision">; identifier: string };
 export type OpenGraph = (focus: GraphFocus) => void;
 export type OpenTopic = (topicId: string) => void;
-export const humanize = (value: string) => value.replaceAll("_", " ");
+export const sentenceCase = (value: string) => {
+  const text = value.replaceAll("_", " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
 
 export function graphPath(focus: GraphFocus, offset = 0) {
   const query = new URLSearchParams({

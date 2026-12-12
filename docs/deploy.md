@@ -2,7 +2,7 @@
 
 Use this setup to give teammates a browser and MCP access to one repository graph. Docker Compose runs Neo4j and the authenticated LoreGraph service, including the explorer. A reverse proxy on the host handles HTTPS. Teammates need a browser, an invitation and an MCP client. Optional extraction and consolidation workers run in their own containers.
 
-For a personal graph, use [Getting started](getting-started.md). To serve several repositories on one domain, use the [multi-project host](hosting.md#host-several-projects-on-one-service).
+To provision the host, install the app and set up HTTPS in one apply, use [Deploy with Terraform](terraform.md). For a personal graph, use [Getting started](getting-started.md). To serve several repositories on one domain, use the [multi-project host](hosting.md#host-several-projects-on-one-service).
 
 ## 1. Configure the host and identity provider
 

@@ -1,0 +1,213 @@
+/* App frame: masthead, page, two-pane workspaces and the shared list rail. */
+.masthead {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--canvas) 88%, transparent);
+  backdrop-filter: blur(10px);
+}
+.masthead-inner {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-6);
+  min-height: var(--masthead-height);
+  padding-inline: var(--page-padding);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  text-decoration: none;
+}
+.brand svg { color: var(--accent); }
+
+.masthead nav { display: flex; align-items: stretch; gap: var(--space-1); flex: 1; }
+.masthead nav a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 0.7rem;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 540;
+  text-decoration: none;
+}
+.masthead nav a:hover { color: var(--text); }
+.masthead nav a[aria-current="page"] { color: var(--text); }
+.masthead nav a[aria-current="page"]::after {
+  position: absolute;
+  inset-inline: 0.7rem;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+  content: "";
+}
+.masthead nav .nav-account { margin-inline-start: auto; }
+
+.page { padding: var(--space-5) var(--page-padding) var(--page-padding); }
+
+.screen-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.panel {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--workspace-gap);
+}
+.stack { display: grid; gap: var(--space-3); min-width: 0; align-content: start; }
+
+.metadata, .scope-row, .actions-row, .pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.inline-label { display: inline-flex; align-items: center; gap: var(--space-2); }
+.inline-label select { width: auto; max-width: 12rem; }
+
+/* List rail: one surface with divided rows rather than a stack of cards. */
+.rail {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.rail > :is(.error, .muted, .empty) { margin: var(--space-3); }
+.rail-heading {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.rail-heading h2 { font-size: var(--text-sm); font-weight: 600; }
+.rail-heading .muted { font-variant-numeric: tabular-nums; }
+
+.result-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+  width: 100%;
+  min-height: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  font-weight: 400;
+  text-align: start;
+}
+.result-card:hover:not(:disabled) { background: var(--raised); }
+.result-card[aria-current="true"] { background: var(--accent-soft); }
+.result-card[aria-current="true"]::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--accent);
+  content: "";
+}
+.result-card .preview-text { color: var(--text); font-size: var(--text-md); }
+
+.preview-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.pagination { justify-content: space-between; padding: var(--space-3) var(--space-4); }
+.empty { padding: var(--space-4); }
+
+/* Panels keep their last content while the next request runs. The delay keeps fast loads from dimming. */
+:is(.rail, .detail, .learning-detail)[aria-busy="true"] { opacity: 0.6; transition: opacity 150ms ease 250ms; }
+
+.blank-state {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  min-height: 22rem;
+  padding: var(--space-8);
+  text-align: center;
+  color: var(--text-muted);
+}
+.blank-state svg { margin-bottom: var(--space-2); color: var(--text-faint); }
+.blank-state h1, .blank-state h2 { font-size: var(--text-lg); }
+.blank-state p { max-width: 34ch; font-size: var(--text-md); line-height: var(--leading-normal); }
+.blank-state .button-link { margin-top: var(--space-3); }
+
+/* Explorer and graph fill the viewport on wider screens so their panes scroll independently. */
+@media (min-width: 701px) {
+  #root:has(> .page > :is(.explorer-screen, .graph-screen)) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100dvh;
+    min-height: 36rem;
+  }
+  .page:has(> :is(.explorer-screen, .graph-screen)) { min-height: 0; }
+  :is(.explorer-screen, .graph-screen) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--workspace-gap);
+    height: 100%;
+    min-height: 0;
+  }
+  :is(.explorer-screen, .graph-screen) > .screen-title { margin-bottom: 0; }
+}
+
+@media (max-width: 900px) {
+  :root { --rail-width: minmax(14rem, 1fr); }
+  .workspace { grid-template-columns: var(--rail-width) minmax(0, 1.6fr); }
+}
+
+@media (max-width: 700px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .rail { max-height: 40dvh; overflow-y: auto; }
+  .blank-state { min-height: 12rem; padding: var(--space-6); }
+}
+
+@media (max-width: 575px) {
+  .masthead-inner { flex-wrap: wrap; gap: 0 var(--space-3); padding-block-start: var(--space-2); }
+  .brand { min-height: 2rem; }
+  .masthead nav { flex-basis: 100%; margin-inline: calc(-0.7rem + 1px); overflow: auto hidden; scrollbar-width: none; }
+  .masthead nav a { min-height: 2.5rem; white-space: nowrap; }
+  .masthead nav a[aria-current="page"]::after { bottom: 0; }
+}

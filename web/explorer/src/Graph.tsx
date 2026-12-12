@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import {
-  graphPath, humanize, useResource, type GraphFocus, type GraphNetwork, type GraphNode, type GraphPage,
+  graphPath, sentenceCase, useResource, type GraphFocus, type GraphNetwork, type GraphNode, type GraphPage,
   type GraphRelationship, type Navigate, type NodeKind, type OpenGraph, type OpenRevision, type OpenTopic,
 } from "./api";
 import { Attribution } from "./Actors";
@@ -9,8 +9,9 @@ import { GraphCanvas, nodeKey, nodeTypes } from "./GraphCanvas";
 import { PreviewText, Prose } from "./Prose";
 import { Badge } from "./Rule";
 import { TopicLinks } from "./TopicLinks";
+import "./styles/graph.css";
 
-const relationshipName = (relation: GraphRelationship) => humanize(relation.toLowerCase());
+const relationshipName = (relation: GraphRelationship) => sentenceCase(relation.toLowerCase());
 
 function focusMatches(node: GraphNode, focus: GraphFocus) {
   if (node.kind !== focus.kind) return false;
@@ -143,7 +144,7 @@ function Network({ network, canvasKey, params, navigate, openGraph, openRevision
           </fieldset>}
         </section>
         {selected && <section className="panel graph-selection" aria-label="Selected node">
-          <h2>{selected.kind === "revision" ? "Learning" : selected.kind}</h2>
+          <h2>{selected.kind === "revision" ? "Learning" : sentenceCase(selected.kind)}</h2>
           {selected.kind === "revision" ? <Prose text={selected.label} />
             : selected.kind === "topic" ? <div className="actions-row">
               <span>{selected.label}</span>
@@ -152,7 +153,7 @@ function Network({ network, canvasKey, params, navigate, openGraph, openRevision
           {nodeDetails.error && <p className="error" role="alert">{nodeDetails.error}</p>}
           {details && <>
             {(selected.kind === "revision" || selected.kind === "evidence") && <p className="graph-attribution">
-              <Attribution label={selected.kind === "revision" ? "Revision saved by" : "Submitted by"} id={details.attributed_to} showUnknown />
+              <Attribution action={selected.kind === "revision" ? "Revision saved" : "Submitted"} id={details.attributed_to} showUnknown />
             </p>}
             {details.tags.length > 0 && <>
               <h3>Scope tags</h3>
@@ -192,6 +193,7 @@ export function GraphView({ params, navigate, openGraph, openRevision, openTopic
 }) {
   const { data, error } = useResource<GraphNetwork>("/graph/network", version);
   const [runningCypher, setRunningCypher] = useState(false);
+  const [showCypher, setShowCypher] = useState(false);
   const [scene, setScene] = useState<{ result: GraphNetwork | null; id: number }>({ result: null, id: 0 });
   const network = scene.result ?? data;
   function changeScene(result: GraphNetwork | null) {
@@ -201,9 +203,16 @@ export function GraphView({ params, navigate, openGraph, openRevision, openTopic
   return <main className="graph-screen">
     <div className="screen-title">
       <h1>Graph</h1>
-      {allowCypher && scene.result && <button disabled={runningCypher} onClick={() => changeScene(null)}>Show full graph</button>}
+      {allowCypher && <div className="actions-row">
+        {scene.result && <button disabled={runningCypher} onClick={() => changeScene(null)}>Show full graph</button>}
+        <button type="button" className="toggle-button" aria-expanded={showCypher} aria-controls="cypher-query"
+          onClick={() => setShowCypher((open) => !open)}>Query with Cypher</button>
+      </div>}
     </div>
-    {allowCypher && <CypherEditor busy={runningCypher} setBusy={setRunningCypher} onResult={changeScene} />}
+    {/* Hidden rather than unmounted, so a typed query survives closing the panel. */}
+    {allowCypher && <div id="cypher-query" hidden={!showCypher}>
+      <CypherEditor busy={runningCypher} setBusy={setRunningCypher} onResult={changeScene} />
+    </div>}
     {error && !network && <p className="error" role="alert">{error}</p>}
     {!network && !error && <p className="muted">Loading graph…</p>}
     {network && (network.nodes.length

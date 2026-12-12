@@ -2,11 +2,11 @@
 
 LoreGraph helps coding agents remember what reviewers taught them about a repository. An agent can recall a decision when it works on a related file and show the review comment behind it.
 
-[Try it locally](#try-it-locally) · [Connect an agent](docs/agents.md) · [Host it for a team](docs/deploy.md) · [Documentation](docs/README.md)
+[Try it locally](#try-it-locally) · [Connect an agent](docs/agents.md) · [Deploy with Terraform](docs/terraform.md) · [Documentation](docs/README.md)
 
 Two reviews catch the same checkout bug. One asks for receipt emails to wait until the order commits. The other asks the same of shipping notifications. LoreGraph proposes a single rule. The reviewer can compare both quotes, edit the wording, and decide whether to merge.
 
-![Review queue showing two checkout rules, their original evidence and a proposed merge](docs/images/review-a-proposed-merge.png)
+![Review queue showing the receipt and shipping rules side by side, the proposed merged rule with both review quotes, and the Accept and Dismiss buttons](docs/images/review-a-proposed-merge.png)
 
 ## Try it locally
 

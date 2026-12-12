@@ -4,11 +4,11 @@ import ForceGraph, { type ForceGraphMethods, type GraphData, type NodeObject } f
 import type { GraphNetwork, GraphNode, GraphRelationship, NodeKind } from "./api";
 
 export const nodeTypes = {
-  revision: { kind: "revision", label: "Learnings", color: "--graph-learning", size: 1.1 },
-  module: { kind: "module", label: "Modules", color: "--graph-module", size: 1.45 },
-  file: { kind: "file", label: "Files", color: "--graph-file", size: 0.85 },
-  evidence: { kind: "evidence", label: "Evidence", color: "--graph-evidence", size: 0.68 },
-  topic: { kind: "topic", label: "Topics", color: "--graph-topic", size: 1.35 },
+  revision: { kind: "revision", label: "Learnings", color: "--entity-learning", size: 1.1 },
+  module: { kind: "module", label: "Modules", color: "--entity-module", size: 1.45 },
+  file: { kind: "file", label: "Files", color: "--entity-file", size: 0.85 },
+  evidence: { kind: "evidence", label: "Evidence", color: "--entity-evidence", size: 0.68 },
+  topic: { kind: "topic", label: "Topics", color: "--entity-topic", size: 1.35 },
 } as const satisfies { [Kind in NodeKind]: { kind: Kind; label: string; color: string; size: number } };
 
 export const nodeKey = (node: GraphNode) => `${node.kind}/${node.id}`;
@@ -22,13 +22,18 @@ const dotRadius = (kind: NodeKind, scale: number) =>
 type CanvasNode = GraphNode & { key: string; caption: string };
 type CanvasLink = { sourceKey: string; targetKey: string; relation: GraphRelationship };
 
-function readCanvasColors() {
-  // Canvas drawing colors are CSS color strings, so resolve the theme tokens at mount.
+const colorScheme = window.matchMedia("(prefers-color-scheme: light)");
+
+function readCanvasTheme() {
+  // Canvas drawing takes CSS color strings, so the theme tokens are read again whenever the color scheme changes.
   const styles = getComputedStyle(document.documentElement);
   const color = (token: string) => styles.getPropertyValue(token).trim();
   return {
+    font: color("--font-sans"),
     background: color("--graph-background"),
+    nodeLabel: color("--graph-node-label"),
     labelBackground: color("--surface"),
+    labelBorder: color("--line-strong"),
     labelForeground: color("--text"),
     link: color("--graph-link"),
     challengeLink: color("--graph-link-challenge"),
@@ -60,7 +65,7 @@ export function GraphCanvas({
   const fitted = useRef(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [hovered, setHovered] = useState<string>();
-  const [colors] = useState(readCanvasColors);
+  const [colors, setColors] = useState(readCanvasTheme);
   const ready = size.width > 0 && size.height > 0;
   const data = useMemo<GraphData<CanvasNode, CanvasLink>>(() => ({
     nodes: network.nodes.map((node) => ({
@@ -79,6 +84,12 @@ export function GraphCanvas({
     });
     observer.observe(element);
     return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const update = () => setColors(readCanvasTheme());
+    colorScheme.addEventListener("change", update);
+    return () => colorScheme.removeEventListener("change", update);
   }, []);
 
   useEffect(() => {
@@ -133,35 +144,40 @@ export function GraphCanvas({
     context.fill();
     const screenRadius = radius * scale;
     if (screenRadius >= 14) {
-      const caption = node.kind === "file"
-        ? node.caption.slice(node.caption.lastIndexOf("/") + 1)
-        : node.caption;
+      // Paths and source IDs share prefixes, so their last segment is the part that tells nodes apart.
+      const tail = node.caption.slice(node.caption.lastIndexOf("/") + 1);
+      const caption = (node.kind === "file" || node.kind === "evidence") && tail ? tail : node.caption;
       const fontSize = Math.min(9.5, screenRadius * 0.55);
       const maxWidth = radius * 1.65;
       const maxChars = Math.floor(maxWidth * scale / (fontSize * 0.57));
       const text = caption.length > maxChars ? caption.slice(0, maxChars - 1).trimEnd() + "…" : caption;
-      context.font = `600 ${fontSize / scale}px system-ui`;
+      context.font = `600 ${fontSize / scale}px ${colors.font}`;
       context.textAlign = "center";
       context.textBaseline = "middle";
-      context.fillStyle = colors.labelBackground;
+      context.fillStyle = colors.nodeLabel;
       context.fillText(text, node.x, node.y, maxWidth);
     }
     if (node.key !== selected && node.key !== hovered) return;
     const text = node.caption.length > 58 ? node.caption.slice(0, 55) + "…" : node.caption;
     const pixel = 1 / scale;
-    const y = node.y + radius + 12 * pixel;
-    context.font = `${12 * pixel}px system-ui`;
+    const y = node.y + radius + 16 * pixel;
+    context.font = `500 ${12 * pixel}px ${colors.font}`;
     context.textAlign = "center";
     context.textBaseline = "middle";
-    const width = context.measureText(text).width + 12 * pixel;
+    const width = context.measureText(text).width + 16 * pixel;
+    context.beginPath();
+    context.roundRect(node.x - width / 2, y - 10 * pixel, width, 20 * pixel, 5 * pixel);
     context.fillStyle = colors.labelBackground;
-    context.fillRect(node.x - width / 2, y - 8 * pixel, width, 16 * pixel);
+    context.fill();
+    context.lineWidth = pixel;
+    context.strokeStyle = colors.labelBorder;
+    context.stroke();
     context.fillStyle = colors.labelForeground;
     context.fillText(text, node.x, y);
     if (node.key === selected) {
       context.beginPath();
-      context.arc(node.x, node.y, radius + 3 * pixel, 0, Math.PI * 2);
-      context.lineWidth = 1.5 * pixel;
+      context.arc(node.x, node.y, radius + 3.5 * pixel, 0, Math.PI * 2);
+      context.lineWidth = 2 * pixel;
       context.strokeStyle = colors.labelForeground;
       context.stroke();
     }
@@ -208,7 +224,7 @@ export function GraphCanvas({
     />}
     {!visibleNodes.size && <p className="graph-empty muted">No node types are visible.</p>}
     <div className="actions-row graph-controls" aria-label="Graph zoom">
-      <button aria-label="Zoom out" onClick={() => zoom(0.72)}>-</button>
+      <button aria-label="Zoom out" onClick={() => zoom(0.72)}>−</button>
       <button aria-label="Zoom in" onClick={() => zoom(1.38)}>+</button>
       <button disabled={!visibleNodes.size} onClick={fit}>Fit view</button>
     </div>

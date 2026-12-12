@@ -9,7 +9,7 @@ With Python 3.13 or later and a LoreGraph wheel, install the `web` extra in a vi
 ```sh
 uv venv --python 3.13
 . .venv/bin/activate
-uv pip install '/path/to/loregraph-0.1.0-py3-none-any.whl[web]'
+uv pip install '/path/to/loregraph-0.2.0-py3-none-any.whl[web]'
 loregraph explorer --env-file /path/to/project-memory.env
 ```
 
@@ -28,7 +28,8 @@ uv run --extra web loregraph explorer
 Open [the learning explorer](http://127.0.0.1:8502). Use `--env-file` to choose
 the repository's local Neo4j configuration, or `--port` to change the loopback
 port. `loregraph review` opens the same app. Python serves the compiled assets
-and API from one process. Node is only needed for the build.
+and API from one process. Node is only needed for the build. The explorer uses
+a light or dark theme to match your system appearance.
 
 For a shared repository, run `loregraph auth serve` from the environment with the web extra. Members open the project base URL
 (for example, `https://loregraph.example.com/projects/billing/` on a multi-project host)
@@ -45,6 +46,9 @@ outside the checkout.
   Click a file or module to find other learnings connected to it. **Copy link**
   pins the revision. On desktop, scroll the results and learning detail
   independently.
+
+  ![Learnings: six checkout and payment rules beside the selected receipt rule, with its condition, reason, module, topic and the review quote it came from](images/learning-and-evidence.png)
+
 - **Graph** shows all saved learning revisions, evidence, files, modules, and
   topics in one interactive view. Historical, retired, and superseded revisions
   appear here alongside searchable ones. Select a node to see its connections,
@@ -54,25 +58,33 @@ outside the checkout.
   **Fit view** to frame the visible graph. Zoom in to read short node labels.
   The browser positions nodes using the links between them and leaves space
   between nearby dots.
-  The editor above the local graph runs read-only Cypher queries that return
-  nodes, relationships, or paths. Query errors appear under the editor and the
-  current graph stays in view. **Show full graph** clears a successful result.
-  Use Neo4j Browser when you need tables or query plans.
+  **Query with Cypher** opens an editor for read-only Cypher queries that return
+  nodes, relationships, or paths. Closing the editor keeps the query you typed.
+  Query errors appear under the editor and the current graph stays in view.
+  **Show full graph** clears a successful result. Use Neo4j Browser when you
+  need tables or query plans.
+
+  ![Graph: the selected receipt rule linked to its review, module and topic, among other rules, files and evidence, with a legend of node colors](images/repository-graph.png)
+
 - **Review queue** shows pending extraction proposals and consolidations.
   Open a consolidation to compare **Candidate A** and **Candidate B** with the
   **Proposed result**. Each card explains what would change and links to the
   pinned rule and its evidence. **Edit wording** saves a draft before approval. **Accept**
   and **Dismiss** apply to the version you read. If the version changed,
-  reload and review the updated wording.
+  reload and review the updated wording. After you decide, a note above the
+  decision says what changed and links to the resulting learning, if any.
+
+  ![Review queue: the receipt and shipping rules side by side, the proposed merged rule with both review quotes, and the Accept and Dismiss buttons](images/review-a-proposed-merge.png)
+
 - **History** separates automatic keeps, accepted changes, and dismissed
   proposals. It shows 25 learning pairs at a time, with the latest
   comparison first and earlier comparisons available in the same card.
 
+  ![History: a dismissed proposal to merge the receipt and delivery-key rules, with the reviewer's note explaining why both rules stay](images/consolidation-history.png)
+
 Workers populate the queue separately. Refresh to load their latest work.
 If you change a Python API model, regenerate the frontend types with
 `npm --prefix web/explorer run types:generate` before rebuilding.
-
-![A rule connected to supporting evidence, a module and a topic](images/repository-graph.png)
 
 ### Organize learnings by topic
 

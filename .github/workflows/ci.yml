@@ -48,7 +48,7 @@ jobs:
           dist = explorer_assets(None, required=True)
           assert dist.is_relative_to(Path(sys.prefix))
           assets = re.findall(r'(?:src|href)="\./(assets/[^"]+)"', (dist / "index.html").read_text())
-          assert {Path(asset).suffix for asset in assets} == {".js", ".css"}
+          assert {".js", ".css", ".svg"} <= {Path(asset).suffix for asset in assets}
           assert all((dist / asset).is_file() for asset in assets)
           PY
 

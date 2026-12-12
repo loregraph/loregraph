@@ -1,7 +1,7 @@
 LOREGRAPH_ENV_FILE ?= .env
 export LOREGRAPH_ENV_FILE
 
-.PHONY: up explorer demo demo-recall demo-stop demo-reset
+.PHONY: up explorer demo demo-recall demo-stop demo-reset deploy
 
 up: $(LOREGRAPH_ENV_FILE)
 	uv sync --locked
@@ -32,3 +32,16 @@ demo-stop:
 
 demo-reset:
 	$(DEMO_COMPOSE) down --volumes
+
+deploy: export CLOUD := $(CLOUD)
+deploy:
+	@set -eu; \
+	case "$$CLOUD" in aws|gcp|azure|host) ;; *) echo "Use make deploy CLOUD=aws, gcp, azure or host." >&2; exit 1 ;; esac; \
+	root="deploy/terraform/$$CLOUD"; \
+	if [ ! -f "$$root/host.env" ]; then \
+		sh deploy/terraform/configure.sh "$$root"; \
+		echo "After adding the sign-in settings, rerun make deploy CLOUD=$$CLOUD."; exit 1; \
+	fi; \
+	docker compose --env-file "$$root/host.env" config --quiet; \
+	terraform -chdir="$$root" init; \
+	terraform -chdir="$$root" apply

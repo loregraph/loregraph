@@ -1,0 +1,171 @@
+/* Shared reading blocks: rules, evidence, badges and entity lists used across screens. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: var(--radius-pill);
+  background: var(--raised);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 560;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.badge[data-tone="success"] { background: var(--success-soft); color: var(--success); }
+.badge[data-tone="warning"] { background: var(--warning-soft); color: var(--warning); }
+.badge[data-tone="danger"] { background: var(--danger-soft); color: var(--danger); }
+.badge[data-tone="info"] { background: var(--info-soft); color: var(--info); }
+.badge[data-tone="trait"] { padding-inline: 0.4rem; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.badge:is([data-tone="success"], [data-tone="warning"], [data-tone="danger"])::before {
+  width: 0.38rem;
+  height: 0.38rem;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.id-label { color: var(--text-faint); font-size: var(--text-xs); }
+.source-id {
+  color: var(--text-faint);
+  font: var(--text-xs) / 1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+code {
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--text);
+  font: 0.88em / inherit var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.prose { max-width: 72ch; min-width: 0; line-height: var(--leading-relaxed); overflow-wrap: anywhere; }
+.prose > * { margin: 0; }
+.prose > * + * { margin-top: 0.6rem; }
+.prose :is(ul, ol) { padding-inline-start: 1.25rem; }
+.prose li + li { margin-top: 0.2rem; }
+.prose :is(h1, h2, h3, h4, h5, h6) { font-size: 1em; font-weight: 620; letter-spacing: normal; }
+.prose strong { font-weight: 620; }
+.prose pre {
+  overflow-x: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--inset);
+  font-size: var(--text-sm);
+}
+.prose pre code { padding: 0; background: transparent; overflow-wrap: normal; }
+
+.rule-text { color: var(--text); font-size: var(--text-base); }
+.rule-text .prose { line-height: var(--leading-normal); }
+
+/* Rule fields read as a definition list: the label column appears once the reading area is wide. */
+.detail-section, .detail .panel { container: reading / inline-size; }
+.rule-field { margin-top: var(--space-4); }
+.rule-field > h4 { margin-bottom: 0.2rem; }
+.rule-field > .prose { color: var(--text); font-size: var(--text-md); }
+@container reading (min-width: 34rem) {
+  .rule-field:has(> h4 + :is(.prose, .entity-list)) {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .rule-field > h4 { margin: 0; padding-top: 0.12rem; }
+}
+
+.scope-links { display: grid; gap: 0.3rem; padding: 0; list-style: none; }
+.linked-learnings { gap: var(--space-3); }
+.linked-learnings li { display: grid; gap: 0.15rem; }
+.linked-learnings .text-button { color: var(--text); font-weight: 400; }
+.linked-learnings .text-button:hover { color: var(--accent-text); }
+
+/* Entity lists carry the same colour as their node type in the graph. */
+.entity-list { display: flex; flex-wrap: wrap; gap: 0.15rem 0.75rem; padding: 0; color: var(--text-muted); font-size: var(--text-xs); list-style: none; }
+.entity-list li, .entity-link { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 0; overflow-wrap: anywhere; }
+.entity-list li::before, .entity-link::before {
+  flex: 0 0 auto;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--entity-color, var(--text-faint));
+  content: "";
+}
+[data-kind="module"] { --entity-color: var(--entity-module); }
+[data-kind="file"] { --entity-color: var(--entity-file); }
+[data-kind="topic"] { --entity-color: var(--entity-topic); }
+[data-kind="learning"] { --entity-color: var(--entity-learning); }
+[data-kind="evidence"] { --entity-color: var(--entity-evidence); }
+.entity-list li { max-width: 100%; }
+.entity-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Long paths lose their leading directories first so the file name stays visible. */
+.entity-list [data-kind="file"] .entity-name { direction: rtl; text-align: start; }
+.entity-list [data-kind="file"], .entity-link[data-kind="file"] { font-family: var(--font-mono); font-size: 0.95em; }
+.entity-link { color: var(--text); font-weight: 450; }
+.entity-link:hover:not(:disabled) { color: var(--accent-text); text-decoration: none; }
+
+.topic-chip {
+  min-height: 1.6rem;
+  padding: 0.15rem 0.6rem 0.15rem 0.5rem;
+  border-color: var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 540;
+  gap: 0.4rem;
+}
+.topic-chip::before {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--entity-topic);
+  content: "";
+}
+.topic-options { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+
+/* Evidence is the reviewer's own words, so it is set apart in serif with a highlighter mark. */
+.evidence-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--line);
+}
+.evidence-card:first-child { border-top: 0; padding-top: 0; }
+.evidence-card blockquote {
+  position: relative;
+  padding-inline-start: var(--space-4);
+  border-inline-start: 2px solid var(--entity-evidence);
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  font-style: italic;
+  line-height: 1.6;
+}
+.evidence-card blockquote .prose { max-width: 66ch; line-height: inherit; }
+.evidence-card blockquote p {
+  display: inline;
+  padding: 0.05em 0.1em;
+  background: linear-gradient(to top, var(--highlight) 0 40%, transparent 40%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.evidence-card blockquote code { font-style: normal; }
+.evidence-card details { display: grid; gap: var(--space-2); }
+.evidence-card details > :not(summary) { margin-top: var(--space-2); }
+.evidence-card details .prose { color: var(--text-muted); font-size: var(--text-sm); }
+
+.annotations { margin-top: var(--space-4); }
+.annotation {
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--inset);
+}
+.annotation > .metadata { margin-bottom: var(--space-2); }
+.annotation .prose { font-size: var(--text-sm); }
+.annotation .rule-field { margin-top: var(--space-2); }
+
+.editor { display: grid; gap: var(--space-3); margin-top: var(--space-3); }

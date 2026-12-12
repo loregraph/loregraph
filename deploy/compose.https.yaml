@@ -1,0 +1,18 @@
+services:
+  proxy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    command: ["caddy", "reverse-proxy", "--from", "${LOREGRAPH_PUBLIC_URL:?Set the HTTPS origin}", "--to", "web:8000"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

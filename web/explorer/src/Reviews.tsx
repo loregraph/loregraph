@@ -1,12 +1,15 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import {
-  api, ApiError, humanize, useResource, type Candidate, type Consolidation, type Decision, type Evidence,
+  api, ApiError, sentenceCase, useLastDefined, useResource, type Candidate, type ConsolidationAction, type Consolidation, type Decision, type Evidence,
   type HistoryOutcome, type HistoryPage, type Navigate, type OpenRevision, type Proposal, type LearningRef, type Reference, type ReviewKind,
   type ReviewPage, type ReviewStatus, type Rule, type ReviewRequest, type ProposalEdit, type ConsolidationEdit,
 } from "./api";
 import { Attribution } from "./Actors";
+import { LogoMark } from "./Icons";
 import { PreviewText, Prose } from "./Prose";
 import { Badge, Citations, EvidenceCard, RevisionLink, RuleBody } from "./Rule";
+import { Time } from "./Time";
+import "./styles/reviews.css";
 
 const outcomes = {
   automatic_keep: { value: "automatic_keep", label: "Kept automatically" },
@@ -19,7 +22,32 @@ const resultHeadings = {
   pending: "Proposed result",
 } as const satisfies Record<ReviewStatus, string>;
 
+const acceptedConsolidations = {
+  merge: ["Merge accepted", "Rule A now has a new revision that combines both rules and their evidence. Rule B no longer appears in recall."],
+  supersede: ["Replacement accepted", "Rule A's new revision now appears in recall in place of rule B."],
+  exception: ["Exception accepted", "Rule A applies in its narrower scope. Rule B still applies everywhere else."],
+  retire: ["Retirement accepted", "The retired rules no longer appear in recall. Their history is kept."],
+  conflict: ["Conflict flagged", "Both rules stay in recall, and recall now shows that they disagree."],
+  keep: ["Decision recorded", "Both rules stay as they are."],
+} as const satisfies Record<ConsolidationAction, readonly [string, string]>;
+const acceptedProposals = {
+  create: "The new learning now appears in recall.",
+  reinforce: "The learning now cites this evidence.",
+  revise: "The learning has a new revision with this wording.",
+} as const satisfies Record<Proposal["content"]["action"], string>;
+
 const revisionKey = (revision: LearningRef) => `${revision.learning_id}@${revision.revision}`;
+
+function blankState(history: boolean, empty: boolean): [string, string] {
+  if (history) {
+    return empty
+      ? ["No decisions yet", "Decisions with this outcome appear here once a consolidation is reviewed or kept."]
+      : ["Choose a comparison", "Open a decision to see both rules, the result and the reasoning behind it."];
+  }
+  return empty
+    ? ["The queue is clear", "Workers add proposals and consolidations here. Refresh to load their latest work."]
+    : ["Choose a review", "Open a review to compare the rules, check their evidence and decide."];
+}
 
 function compare(decision: Decision): [string, string, string] {
   switch (decision.action) {
@@ -96,8 +124,9 @@ const editableFields = [
 type EditFields = Pick<Rule, (typeof editableFields)[number]["name"]>;
 type Edit = ProposalEdit | ConsolidationEdit;
 
-function Actions({ endpoint, version, rule, patch, onUpdate }: {
-  endpoint: string; version: number; rule: Rule | null; patch: (fields: EditFields, expected_version: number) => Edit; onUpdate: () => void;
+function Actions({ endpoint, version, rule, patch, onUpdate, onDecided }: {
+  endpoint: string; version: number; rule: Rule | null; patch: (fields: EditFields, expected_version: number) => Edit;
+  onUpdate: () => void; onDecided: (accept: boolean) => void;
 }) {
   const [reason, setReason] = useState("");
   const [editing, setEditing] = useState(false);
@@ -113,6 +142,7 @@ function Actions({ endpoint, version, rule, patch, onUpdate }: {
       await api(path, undefined, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       setEditing(false);
       setReason("");
+      if (action !== "save") onDecided(action === "accept");
       onUpdate();
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error));
@@ -142,7 +172,7 @@ function Actions({ endpoint, version, rule, patch, onUpdate }: {
   }
 
   return <section className="panel actions">
-    <div className="section-heading"><h3>Review decision</h3><span className="source-id">Version {version}</span></div>
+    <h3>Review decision</h3>
     {error && <div className="error" role="alert">
       <p>{error}</p>
       {stale && <button onClick={() => { setStale(false); setEditing(false); setError(""); onUpdate(); }}>Reload review</button>}
@@ -166,55 +196,99 @@ function Actions({ endpoint, version, rule, patch, onUpdate }: {
   </section>;
 }
 
+type Shown =
+  | { kind: "proposal"; item: Proposal }
+  | { kind: "consolidation"; item: Consolidation };
+
+const endpointFor = (kind: ReviewKind, id: string) => `/${kind === "proposal" ? "proposals" : "consolidations"}/${encodeURIComponent(id)}`;
+
+function DecisionNote({ title, text, learningId, navigate }: { title: string; text: string; learningId?: string | null; navigate: Navigate }) {
+  return <section className="panel decision-note" role="status">
+    <h3>{title}</h3>
+    <p>{text}</p>
+    {learningId && <button className="text-button" onClick={() => navigate({ view: null, item: null, learning: learningId, revision: null })}>Open resulting learning</button>}
+  </section>;
+}
+
+function decisionNote(shown: Shown, accepted: boolean): [string, string] {
+  if (shown.kind === "proposal") {
+    return accepted ? ["Proposal accepted", acceptedProposals[shown.item.content.action]] : ["Proposal dismissed", "Nothing was saved to recall."];
+  }
+  const action = shown.item.decision?.action;
+  if (!accepted || !action) return ["Proposal dismissed", "Nothing changed. Both rules stay as they were."];
+  return [...acceptedConsolidations[action]];
+}
+
 function ReviewDetail({ id, kind, openRevision, refresh, version, navigate }: {
   id: string; kind: ReviewKind; version: number; refresh: () => void; openRevision: OpenRevision; navigate: Navigate;
 }) {
-  const endpoint = `/${kind === "proposal" ? "proposals" : "consolidations"}/${encodeURIComponent(id)}`;
+  const endpoint = endpointFor(kind, id);
   const proposals = useResource<Proposal>(kind === "proposal" ? endpoint : null, version);
   const consolidations = useResource<Consolidation>(kind === "consolidation" ? endpoint : null, version);
+  const ready = useMemo<Shown | undefined>(() => {
+    if (proposals.data) return { kind: "proposal", item: proposals.data };
+    if (consolidations.data) return { kind: "consolidation", item: consolidations.data };
+    return undefined;
+  }, [proposals.data, consolidations.data]);
+  // Keep the previous review on screen, inert, until the next one arrives.
+  const shown = useLastDefined(ready);
+  const [decided, setDecided] = useState<{ id: string; accepted: boolean } | null>(null);
   const err = proposals.error ?? consolidations.error;
-  const proposal = proposals.data;
-  const consolidation = consolidations.data;
-  const decision = consolidation?.decision;
-  const resultingLearning = consolidation?.review_status === "accepted" ? decision?.target?.learning_id : null;
   if (err) return <p className="error" role="alert">{err}</p>;
-  if (!proposal && !consolidation) return <p className="muted">Loading review…</p>;
+  if (!shown) return <p className="muted">Loading review…</p>;
 
-  return <main className="detail stack">
-    {proposal && <>
+  const pending = !ready;
+  const itemEndpoint = endpointFor(shown.kind, shown.item.id);
+  const status = shown.kind === "proposal" ? shown.item.status : shown.item.review_status;
+  const decision = shown.kind === "consolidation" ? shown.item.decision : null;
+  const resultingLearning = shown.kind === "proposal"
+    ? shown.item.learning_id
+    : shown.item.review_status === "accepted" ? decision?.target?.learning_id : null;
+  const note = decided?.id === shown.item.id && status !== "pending" ? decisionNote(shown, decided.accepted) : null;
+  const onDecided = (accepted: boolean) => setDecided({ id: shown.item.id, accepted });
+  const openResult = resultingLearning && !note && <button className="text-button"
+    onClick={() => navigate({ view: null, item: null, learning: resultingLearning, revision: null })}>Open resulting learning</button>;
+  const reviewedAt = (reviewer?: string | null) => reviewer ? shown.item.updated_at : null;
+
+  return <main key={shown.item.id} className="detail stack" aria-busy={pending} inert={pending}>
+    {shown.kind === "proposal" && <>
       <div className="detail-heading">
-        <Badge value={proposal.status} />
-        <h2>{humanize(proposal.content.action)} learning</h2>
+        <Badge value={shown.item.status} />
+        <h2>{sentenceCase(shown.item.content.action)} learning</h2>
         <div className="metadata">
-          <Attribution label="Submitted by" id={proposal.submitted_by} />
-          <Attribution label="Proposed by" id={proposal.proposed_by} />
-          <Attribution label="Edited by" id={proposal.edited_by} />
-          <Attribution label="Reviewed by" id={proposal.reviewed_by} />
+          <Attribution action="Submitted" id={shown.item.submitted_by} at={shown.item.created_at} />
+          <Attribution action="Proposed" id={shown.item.proposed_by} />
+          <Attribution action="Edited" id={shown.item.edited_by} />
+          <Attribution action="Reviewed" id={shown.item.reviewed_by} at={reviewedAt(shown.item.reviewed_by)} />
         </div>
-        {proposal.learning_id && <button className="text-button" onClick={() => navigate({ view: null, item: null, learning: proposal.learning_id ?? null, revision: null })}>Open resulting learning</button>}
+        {openResult}
       </div>
-      <ProposalView item={proposal} openRevision={openRevision} />
-      {proposal.status === "pending" && <Actions {...{ endpoint }} version={proposal.version}
-        rule={proposal.content.action === "reinforce" ? null : proposal.content}
-        patch={(fields, expected_version) => ({ expected_version, content: { ...proposal.content, ...fields } })} onUpdate={refresh} />}
+      <ProposalView item={shown.item} openRevision={openRevision} />
+      {shown.item.status === "pending" && <Actions endpoint={itemEndpoint} version={shown.item.version}
+        rule={shown.item.content.action === "reinforce" ? null : shown.item.content}
+        patch={(fields, expected_version) => ({ expected_version, content: { ...shown.item.content, ...fields } })}
+        onUpdate={refresh} onDecided={onDecided} />}
     </>}
-    {consolidation && <>
+    {shown.kind === "consolidation" && <>
       <div className="detail-heading">
-        <div className="metadata"><Badge value={consolidation.review_status ?? consolidation.status} /><span className="muted">Prompt version {consolidation.prompt_version}</span></div>
-        <h2>{humanize(consolidation.decision?.action ?? "consolidation")}</h2>
+        <Badge value={shown.item.review_status ?? shown.item.status} />
+        <h2>{sentenceCase(decision?.action ?? "consolidation")}</h2>
         <div className="metadata">
-          <Attribution label="Proposed by" id={consolidation.proposed_by} />
-          <Attribution label="Edited by" id={consolidation.edited_by} />
-          <Attribution label="Reviewed by" id={consolidation.reviewed_by} />
+          <span title={`Prompt version ${shown.item.prompt_version}`}>
+            <Attribution action="Proposed" id={shown.item.proposed_by} at={shown.item.created_at} />
+          </span>
+          <Attribution action="Edited" id={shown.item.edited_by} />
+          <Attribution action="Reviewed" id={shown.item.reviewed_by} at={reviewedAt(shown.item.reviewed_by)} />
         </div>
-        {resultingLearning && <button className="text-button"
-          onClick={() => navigate({ view: null, item: null, learning: resultingLearning, revision: null })}>Open resulting learning</button>}
+        {openResult}
       </div>
-      <Comparison item={consolidation} openRevision={openRevision} />
-      {consolidation.review_status === "pending" && decision && <Actions {...{ endpoint }} version={consolidation.version}
-        rule={decision.content ?? null} patch={(fields, expected_version) => ({ expected_version, decision: { ...decision, content: decision.content ? { ...decision.content, ...fields } : null } })}
-        onUpdate={refresh} />}
+      <Comparison item={shown.item} openRevision={openRevision} />
+      {shown.item.review_status === "pending" && decision && <Actions endpoint={itemEndpoint} version={shown.item.version}
+        rule={decision.content ?? null}
+        patch={(fields, expected_version) => ({ expected_version, decision: { ...decision, content: decision.content ? { ...decision.content, ...fields } : null } })}
+        onUpdate={refresh} onDecided={onDecided} />}
     </>}
+    {note && <DecisionNote title={note[0]} text={note[1]} learningId={resultingLearning} navigate={navigate} />}
   </main>;
 }
 
@@ -230,12 +304,17 @@ export function Reviews({ history, params, navigate, openRevision, refresh, vers
   const historyQuery = new URLSearchParams({ outcome: outcome.value, offset: String(historyOffset) });
   const pending = useResource<ReviewPage>(history ? null : "/reviews?" + reviewQuery, version);
   const past = useResource<HistoryPage>(history ? "/history?" + historyQuery : null, version);
-  const previousHistory = past.data?.previous_offset;
-  const nextHistory = past.data?.next_offset;
-  const nextReview = pending.data?.next_offset;
+  const mode = history ? "history" : "review";
+  const reviews = useLastDefined(pending.data, mode);
+  const decisions = useLastDefined(past.data, mode);
+  const loading = history ? !past.data && !past.error : !pending.data && !pending.error;
+  const previousHistory = decisions?.previous_offset;
+  const nextHistory = decisions?.next_offset;
+  const nextReview = reviews?.next_offset;
   const selected = params.get("item");
   const kind = params.get("kind") === "proposal" ? "proposal" : "consolidation";
   const error = pending.error ?? past.error;
+  const [blankTitle, blankText] = blankState(history, history ? decisions?.pairs.length === 0 : reviews?.items.length === 0);
   return <>
     <div className="screen-title">
       <h1>{history ? "Consolidation history" : "Review queue"}</h1>
@@ -248,31 +327,32 @@ export function Reviews({ history, params, navigate, openRevision, refresh, vers
       {Object.values(outcomes).map(({ value, label }) => <button key={value} aria-pressed={outcome.value === value}
         onClick={() => navigate({ outcome: value, item: null, historyOffset: null })}>{label}</button>)}
     </div>}
-    <div className="workspace">
-      <aside className="rail" aria-label={history ? "Consolidation decisions" : "Pending reviews"}>
+    <div className="workspace review-workspace">
+      <aside className="rail" aria-label={history ? "Consolidation decisions" : "Pending reviews"}
+        aria-busy={loading} inert={loading && !!(reviews ?? decisions)}>
         {error && <p className="error" role="alert">{error}</p>}
-        {!pending.data && !past.data && !error && <p className="muted">Loading reviews…</p>}
-        {pending.data?.items.length === 0 && <p className="muted empty">{related ? "No reviews waiting for this learning." : "No reviews waiting for a decision."}</p>}
-        {past.data?.pairs.length === 0 && <p className="muted empty">No decisions for this outcome.</p>}
-        {pending.data?.items.map((row) => <button className="result-card" key={row.id} aria-current={selected === row.id ? "true" : undefined}
+        {!reviews && !decisions && !error && <p className="muted">Loading reviews…</p>}
+        {reviews?.items.length === 0 && <p className="muted empty">{related ? "No reviews waiting for this learning." : "No reviews waiting for a decision."}</p>}
+        {decisions?.pairs.length === 0 && <p className="muted empty">No decisions for this outcome.</p>}
+        {reviews?.items.map((row) => <button className="result-card" key={row.id} aria-current={selected === row.id ? "true" : undefined}
           onClick={() => navigate({ item: row.id, kind: row.kind })}>
-          <span className="metadata"><Badge value={row.action} /><span className="muted">{row.kind}</span></span>
+          <span className="metadata"><Badge value={row.action} /><span className="review-kind">{sentenceCase(row.kind)}</span></span>
           <PreviewText text={row.guidance} />
         </button>)}
-        {pending.data && (offset > 0 || pending.data.next_offset !== null) && <div className="pagination">
+        {reviews && (offset > 0 || reviews.next_offset !== null) && <div className="pagination">
           <button disabled={!offset} onClick={() => navigate({ reviewOffset: Math.max(0, offset - 25) || null, item: null })}>Previous</button>
           {nextReview != null && <button onClick={() => navigate({ reviewOffset: nextReview, item: null })}>Next</button>}
         </div>}
-        {past.data?.pairs.map(({ latest, earlier }) => <div className="history-card" key={latest.id}>
+        {decisions?.pairs.map(({ latest, earlier }) => <div className="history-card" key={latest.id}>
           <button className="result-card" aria-current={selected === latest.id ? "true" : undefined}
             onClick={() => navigate({ item: latest.id, kind: "consolidation" })}>
             <PreviewText text={latest.rules[0]} /><PreviewText text={latest.rules[1]} />
-            <span className="muted">{new Date(latest.updated_at).toLocaleDateString()}</span>
+            <span className="history-date"><Time value={latest.updated_at} /></span>
           </button>
           {earlier.length > 0 && <details><summary>{earlier.length} earlier {earlier.length === 1 ? "comparison" : "comparisons"}</summary>
             {earlier.map((row) => <button className="text-button" aria-current={selected === row.id ? "true" : undefined} key={row.id}
               onClick={() => navigate({ item: row.id, kind: "consolidation" })}>
-              {row.inputs.map((input) => `v${input.revision}`).join(" · ")} · {new Date(row.updated_at).toLocaleString()}
+              Revisions {row.inputs.map((input) => input.revision).join(" and ")}, <Time value={row.updated_at} />
             </button>)}
           </details>}
         </div>)}
@@ -281,8 +361,12 @@ export function Reviews({ history, params, navigate, openRevision, refresh, vers
           {nextHistory != null && <button onClick={() => navigate({ historyOffset: nextHistory, item: null })}>Next</button>}
         </div>}
       </aside>
-      {selected ? <ReviewDetail key={`${kind}/${selected}`} id={selected} {...{ kind, openRevision, version, refresh, navigate }} /> :
-        <main className="panel blank-state"><h2>{history ? "Choose a comparison" : "Choose a review"}</h2></main>}
+      {selected ? <ReviewDetail id={selected} {...{ kind, openRevision, version, refresh, navigate }} /> :
+        <main className="panel blank-state">
+          <LogoMark size={28} />
+          <h2>{blankTitle}</h2>
+          <p>{blankText}</p>
+        </main>}
     </div>
   </>;
 }
