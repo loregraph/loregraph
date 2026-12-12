@@ -13,6 +13,7 @@ from loregraph.cli import (
     review,
     topics,
 )
+from loregraph.resources import SKILLS_DIR
 
 app = typer.Typer(help="Store and recall coding guidance for one repository.")
 app.add_typer(auth.app, name="auth")
@@ -24,3 +25,9 @@ app.add_typer(topics.app, name="topic")
 app.add_typer(consolidation.app, name="consolidation")
 app.add_typer(proposals.app)
 app.add_typer(codex.app)
+
+
+@app.command("skills-path")
+def skills_path() -> None:
+    """Print the directory containing the LoreGraph agent skills."""
+    typer.echo(str(SKILLS_DIR))

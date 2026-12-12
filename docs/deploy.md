@@ -1,6 +1,6 @@
 # Deploy LoreGraph on one host
 
-Use this setup to give teammates a browser and MCP access to one repository graph. Docker Compose runs Neo4j and the authenticated LoreGraph service, including the explorer. A reverse proxy on the host handles HTTPS. Teammates need a browser, an invitation and an MCP client. Optional model workers run separately on the host.
+Use this setup to give teammates a browser and MCP access to one repository graph. Docker Compose runs Neo4j and the authenticated LoreGraph service, including the explorer. A reverse proxy on the host handles HTTPS. Teammates need a browser, an invitation and an MCP client. Optional extraction and consolidation workers run in their own containers.
 
 For a personal graph, use [Getting started](getting-started.md). To serve several repositories on one domain, use the [multi-project host](hosting.md#host-several-projects-on-one-service).
 
@@ -47,19 +47,33 @@ The first command builds the application image from this checkout, starts Neo4j,
 
 Open `https://loregraph.example.com/auth` through the proxy. Sign in as an invited user and create a personal token. The account page shows the MCP URL. Connect your agent and try an authenticated recall. [Hosted client setup](hosting.md#connect-an-agent-to-a-hosted-project)
 
-## 3. Run optional model workers
+## 3. Enable OpenAI workers
 
-The web service supports saving explicit guidance, recall and human review on its own. To process submitted excerpts or generate consolidation proposals, install uv and sign in to the Codex CLI as the account that will run the workers on the host. From this checkout, run each command as a separate long-running process under your service manager.
+The web service can save explicit rules, recall guidance and review changes on its own. To generate proposals automatically, add the worker Compose file to `COMPOSE_FILE` in the host’s private `.env` and set an OpenAI project API key. If Codex workers already serve this graph, stop them before starting the new workers. Both sets would otherwise claim jobs from the same queues.
 
-```sh
-uv run --locked loregraph worker
-uv run --locked loregraph consolidation worker
+```dotenv
+COMPOSE_FILE=compose.yaml:deploy/compose.team.yaml:deploy/compose.openai.yaml
+LOREGRAPH_OPENAI_API_KEY=your-openai-project-key
+# Optional model override. The default is gpt-6.2-sol.
+# LOREGRAPH_OPENAI_MODEL=gpt-6.2-sol
+# Optional daily consolidation at 03:00 UTC. Omit to scan continuously.
+# LOREGRAPH_CONSOLIDATION_SCHEDULE="0 3 * * *"
 ```
 
-Both workers read the same `.env` and reach Neo4j through its loopback Bolt port. They send selected context to the configured Codex provider. To schedule consolidation, set `LOREGRAPH_CONSOLIDATION_SCHEDULE="0 3 * * *"` in `.env` for a daily scan at 03:00 UTC and restart the consolidation worker. [Worker behavior and retries](review.md)
+```sh
+docker compose up -d --build --wait
+docker compose ps extraction consolidation
+docker compose logs --tail=30 extraction consolidation
+```
+
+Only the two workers receive the key. They call the OpenAI Responses API with selected repository evidence and request structured JSON with response storage disabled. API usage is billed to the configured OpenAI project. Teammates connect to LoreGraph over MCP using their personal LoreGraph tokens. The host and workers can run without a Codex installation or login.
+
+Submit an excerpt through MCP with `propose`, then use `job_inspect` and `proposal_list` to see the result. The consolidation worker scans accepted rules and queues suggested changes for review. After changing the model, key, or schedule, run `docker compose up -d extraction consolidation` to apply the settings. [Worker behavior and retries](review.md)
+
+To verify consolidation, use `consolidation_scan` on a graph with two related accepted rules. If it returns a comparison ID, use `consolidation_inspect` with that ID after the worker runs. A proposed merge should show `status=completed`, `review_status=pending` and supporting quotes from both rules. A failed comparison records the reason in `error`.
 
 ## Restart and update
 
-The `neo4j_data` volume holds rules, evidence, invitations and token records. The `embedding_cache` volume holds the model downloaded on first use. Both services restart unless explicitly stopped. Keep the same checkout directory or Compose project name to reuse its volumes.
+The `neo4j_data` volume holds rules, evidence, invitations and token records. The `embedding_cache` volume holds the model downloaded on first use. Services restart unless explicitly stopped. Keep the same checkout directory or Compose project name to reuse its volumes.
 
-Use `docker compose stop` to pause and `docker compose up -d --wait` to resume. Back up Neo4j and the private configuration before an upgrade. Check out the desired revision, rerun `docker compose up -d --build --wait`, then repeat the doctor and signed-in client checks. Restart any host workers from that revision. The `--volumes` option to `docker compose down` deletes the stored graph.
+Use `docker compose stop` to pause and `docker compose up -d --wait` to resume. Before an upgrade, [back up the graph and host configuration](backup.md). Check out the desired revision, rerun `docker compose up -d --build --wait`, then repeat the doctor and signed-in client checks. The `--volumes` option to `docker compose down` deletes the stored graph.

@@ -46,8 +46,11 @@ LOREGRAPH_PERSONAL_TOKEN=token-from-the-account-page
 The same CLI and stdio MCP commands use the shared service when these settings
 are present. Codex hooks use the same environment selected by
 `loregraph codex --env-file`. Run `uv run loregraph doctor` to check access.
-In shared mode, imports queue extraction for the host's worker. Run
-`loregraph worker` and `loregraph consolidation worker` on the trusted host.
+In shared mode, imports queue extraction for the host’s worker. Docker deployments
+can [enable OpenAI workers](deploy.md#3-enable-openai-workers). For workers run
+from a checkout, set `LOREGRAPH_ANALYSIS_PROVIDER=openai` and
+`LOREGRAPH_OPENAI_API_KEY` in the worker’s private repository environment file.
+Run `loregraph worker` and `loregraph consolidation worker` as separate processes.
 Schema setup, module changes, direct processing, and index rebuilding are
 host maintenance commands.
 

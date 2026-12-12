@@ -10,19 +10,21 @@ from loregraph.auth.config import RemoteSettings
 from loregraph.config import Settings
 from loregraph.db import Database
 from loregraph.learnings.store import LearningStore
+from loregraph.resources import EXPLORER_DIST
 
 app = typer.Typer()
-DEFAULT_ASSETS = Path("web/explorer/dist")
 Assets = Annotated[Path | None, typer.Option(help="Path to the built React explorer.")]
+WEB_INSTALL_HINT = "Install the wheel with the web extra, or run `uv sync --extra web` in the source checkout."
 
 
 def explorer_assets(path: Path | None, *, required: bool = False) -> Path | None:
-    dist = path or DEFAULT_ASSETS
+    dist = path or EXPLORER_DIST
     if (dist / "index.html").is_file() and (dist / "assets").is_dir():
         return dist
     if required or path is not None:
         raise typer.BadParameter(
-            f"No explorer build at {dist}. Run npm --prefix web/explorer run build.",
+            f"No explorer build at {dist}. Select a directory containing index.html and assets, "
+            "or run `make explorer` from the source checkout.",
             param_hint="--assets",
         )
     return None
@@ -44,7 +46,7 @@ def explorer(
     except ModuleNotFoundError as exc:
         if exc.name not in {"uvicorn", "fastapi", "authlib"}:
             raise
-        typer.echo("Install the web server with uv sync --extra web.", err=True)
+        typer.echo(WEB_INSTALL_HINT, err=True)
         raise typer.Exit(1) from None
 
     try:

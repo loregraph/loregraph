@@ -8,7 +8,7 @@ import typer
 from loregraph.auth.config import AuthSettings
 from loregraph.auth.store import AuthStore
 from loregraph.cli.common import report_errors, require_trusted_host, run_command
-from loregraph.cli.review import Assets, explorer_assets
+from loregraph.cli.review import WEB_INSTALL_HINT, Assets, explorer_assets
 from loregraph.config import Settings
 from loregraph.db import Database
 from loregraph.learnings.store import LearningStore
@@ -64,7 +64,7 @@ def serve(
     except ModuleNotFoundError as exc:
         if exc.name not in {"uvicorn", "fastapi", "authlib"}:
             raise
-        typer.echo("Install the web server with uv sync --extra web.", err=True)
+        typer.echo(WEB_INSTALL_HINT, err=True)
         raise typer.Exit(1) from None
 
     with report_errors():

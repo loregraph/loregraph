@@ -13,7 +13,7 @@ from loregraph.learnings.models import (
     RememberInput,
 )
 from loregraph.learnings.store import LearningStore
-from loregraph.proposals.extraction import _strict_schema
+from loregraph.model_runner import strict_schema
 from loregraph.proposals.models import (
     ExtractionResult,
     ProposalContent,
@@ -25,8 +25,7 @@ from loregraph.reviews import ReviewRequest, ReviewStatus
 
 
 def test_strict_schema_preserves_descriptions_on_referenced_fields() -> None:
-    schema = ExtractionResult.model_json_schema()
-    _strict_schema(schema)
+    schema = strict_schema(ExtractionResult)
     stance = schema["$defs"]["EvidenceReference"]["properties"]["stance"]
     assert stance["description"]
     assert stance["anyOf"] == [{"$ref": "#/$defs/EvidenceStance"}]
@@ -208,14 +207,15 @@ def test_extraction_failure_keeps_evidence_and_rejects_invented_quotes(
             source_id="conversation:failure:1",
             text="Original correction, including  spacing.\n",
         )
-        extractor = ControlledExtractor(RuntimeError("Provider unavailable"))
+        extractor = ControlledExtractor(RuntimeError("PRIVATE_PROVIDER_DETAIL"))
         proposals = ProposalStore(store.database, extractor, store.embedder)
         job = await proposals.enqueue(evidence, actor=None)
-        with pytest.raises(LearningError, match="evidence is saved"):
+        with pytest.raises(LearningError, match="analysis provider failed"):
             await proposals.process(job.id)
         failed = await proposals.job(job.id)
         assert failed.status == JobStatus.FAILED
         assert failed.evidence.text == evidence.text
+        assert failed.error and "PRIVATE_PROVIDER_DETAIL" not in failed.error
         assert await proposals.list() == []
         extractor.result = ExtractionResult(
             proposals=[
@@ -237,6 +237,7 @@ def test_extraction_failure_keeps_evidence_and_rejects_invented_quotes(
         extractor.result = ExtractionResult(proposals=[], reason=reason)
         completed = await proposals.process(job.id)
         assert completed.status == JobStatus.COMPLETED
+        assert completed.error is None
         assert completed.attempts == 3
         assert completed.evidence.text == evidence.text
         assert (await proposals.job(job.id)).result_reason == reason

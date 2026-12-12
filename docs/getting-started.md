@@ -1,12 +1,41 @@
 # Getting started
 
-Save a code-review correction, then retrieve it on a different task. This
-walkthrough gives a fictional checkout repository its own local Neo4j graph.
-The CLI accepts repository-relative paths, so you can follow it without
-creating the example source files.
+Try the review queue with two fictional checkout rules, or [start an empty
+graph](#1-start-a-local-graph) and save a correction yourself. Both examples
+use repository-relative paths, so you can follow them without creating the
+example source files.
 
 If your team already hosts LoreGraph, sign in to the project's account page and
 follow [Connect an agent to a hosted project](hosting.md#connect-an-agent-to-a-hosted-project).
+
+## Try the review queue
+
+Install Git, Make and Docker with Compose v2. Start Docker and run these commands.
+
+```sh
+git clone https://github.com/agustincosta/loregraph.git
+cd loregraph
+make demo
+```
+
+The first run builds the explorer and downloads the local embedding model.
+The demo has its own database and model cache. It uses a prepared merge
+so you can try the review without signing in to a model provider.
+
+1. Open the [review queue](http://127.0.0.1:8510/?view=review) and select
+   **Send receipts and shipping notifications after the order commits.**
+2. Expand **Candidate evidence** on each rule. A customer received a receipt
+   for a rolled-back order, and a carrier saw a canceled shipment. Run
+   `make demo-recall` in the checkout to see both rules before approval.
+3. Read the **Proposed result** and click **Accept**. Run `make demo-recall`
+   again. This time `checkout/confirmations.py` matches one rule. The command
+   prints the original comments from `demo/receipt-review` and `demo/shipping-review`
+   beneath the merged rule.
+
+`make demo-stop` stops the demo and keeps your decision. Use `make demo`
+to resume. To replay from the beginning, run `make demo-reset` to delete
+the demo graph and its model cache, then run `make demo`. If port 8510 is
+in use, start with `make demo DEMO_PORT=8511` and use the printed URL.
 
 ## 1. Start a local graph
 
@@ -85,5 +114,6 @@ database and keep its data. Restart it with `docker compose up -d --wait`.
 and follow [Agent setup](agents.md) to connect Codex or Claude Code.
 Ask the agent to recall guidance for a task and its files.
 To have LoreGraph propose learnings from conversation
-excerpts, see [Extraction and consolidation](review.md). That workflow uses
-the signed-in Codex CLI and sends the selected context to its model provider.
+excerpts, see [Extraction and consolidation](review.md). Local workers use the signed-in Codex CLI by default.
+Hosted workers can send the selected context directly to the OpenAI API.
+[Enable hosted workers](deploy.md#3-enable-openai-workers)

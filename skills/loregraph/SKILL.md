@@ -164,7 +164,7 @@ When `scope_checked` is false, establish the file scope before applying a rule.
 
 `consolidation_scan` queues candidate pairs locally. A separate
 `loregraph consolidation worker` sends those pairs and their evidence to the
-Codex extraction provider. Queueing does not run that provider or change rules.
+configured analysis provider. Queueing does not run that provider or change rules.
 
 Use `consolidation_list` and `consolidation_inspect` to review decisions against
 both pinned input revisions, authorship, evidence, conditions, and limits:

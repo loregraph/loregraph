@@ -22,7 +22,7 @@ services:
       - "127.0.0.1:${LOREGRAPH_WEB_PORT:-8000}:8000"
     volumes:
       - embedding_cache:/var/cache/loregraph
-    command: ["sh", "-ec", "loregraph schema init && exec loregraph auth serve --host 0.0.0.0 --assets web/explorer/dist"]
+    command: ["sh", "-ec", "loregraph schema init && exec loregraph auth serve --host 0.0.0.0"]
     healthcheck:
       test:
         - CMD

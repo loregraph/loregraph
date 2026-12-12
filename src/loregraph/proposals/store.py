@@ -12,13 +12,14 @@ from loregraph.errors import LearningConflict, LearningError, LearningNotFound
 from loregraph.job_queue import (
     JobStatus,
     QueueLabel,
+    call_provider,
     claim_job,
     complete_job,
     ensure_claimable,
     ensure_owner,
-    fail_job,
     lock_job,
     next_job,
+    record_job_failure,
 )
 from loregraph.learnings.models import (
     Evidence,
@@ -41,7 +42,8 @@ from loregraph.learnings.transactions import (
     save_evidence,
     validate_citations,
 )
-from loregraph.proposals.extraction import CodexExtractor, Extractor
+from loregraph.model_runner import configured_runner
+from loregraph.proposals.extraction import Extractor, ModelExtractor
 from loregraph.proposals.models import (
     ExtractionJob,
     ExtractionResult,
@@ -446,7 +448,9 @@ class ProposalStore:
         embedder: Embedder | None = None,
     ) -> None:
         self.database = database
-        self.extractor = extractor or CodexExtractor()
+        self.extractor = extractor or ModelExtractor(
+            configured_runner(database.settings)
+        )
         self.embedder = embedder or LocalEmbedder(database.settings.embedding_cache)
 
     async def enqueue(
@@ -476,31 +480,18 @@ class ProposalStore:
             )
         if job.status == JobStatus.COMPLETED:
             return job
-        try:
+        async with record_job_failure(self.database, QUEUE, job_id, token):
             modules = await ModuleStore(self.database).list()
             context = await synthesis_context(
                 self.database, self.embedder, job.evidence
             )
-            extracted = await self.extractor.extract(job.evidence, modules, context)
+            extracted = await call_provider(
+                self.extractor.extract(job.evidence, modules, context)
+            )
             async with self.database.session() as session:
                 return await session.execute_write(
                     _finish, str(job_id), token, extracted, datetime.now(UTC), context
                 )
-        except Exception as exc:
-            async with self.database.session() as session:
-                await session.execute_write(
-                    fail_job,
-                    QUEUE,
-                    str(job_id),
-                    token,
-                    str(exc) or type(exc).__name__,
-                    datetime.now(UTC),
-                )
-            if isinstance(exc, LearningError):
-                raise
-            raise LearningError(
-                f"Extraction failed ({type(exc).__name__}); evidence is saved in job {job_id}."
-            ) from exc
 
     async def inspect(self, proposal_id: UUID) -> Proposal:
         async with self.database.session() as session:

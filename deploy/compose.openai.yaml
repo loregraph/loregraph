@@ -1,0 +1,26 @@
+# Add to the team deployment to process queued evidence with the OpenAI API.
+x-worker: &worker
+  build: .
+  restart: unless-stopped
+  depends_on:
+    web:
+      condition: service_healthy
+  volumes:
+    - embedding_cache:/var/cache/loregraph
+  environment: &worker-env
+    LOREGRAPH_NEO4J_URI: bolt://neo4j:7687
+    LOREGRAPH_NEO4J_PASSWORD: ${LOREGRAPH_NEO4J_PASSWORD:?Set the database password}
+    LOREGRAPH_ANALYSIS_PROVIDER: openai
+    LOREGRAPH_OPENAI_API_KEY: ${LOREGRAPH_OPENAI_API_KEY:?Set the OpenAI project API key for the workers}
+    LOREGRAPH_OPENAI_MODEL: ${LOREGRAPH_OPENAI_MODEL:-gpt-6.2-sol}
+
+services:
+  extraction:
+    <<: *worker
+    command: ["loregraph", "worker"]
+  consolidation:
+    <<: *worker
+    command: ["loregraph", "consolidation", "worker"]
+    environment:
+      <<: *worker-env
+      LOREGRAPH_CONSOLIDATION_SCHEDULE:

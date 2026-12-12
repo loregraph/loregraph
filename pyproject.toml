@@ -11,6 +11,7 @@ dependencies = [
     "fastembed>=0.9.1",
     "fastmcp>=4.2.0",
     "neo4j>=6.4.1",
+    "openai>=3.66,<4",
     "pydantic>=2.14.3",
     "pydantic-settings>=2.16.3",
     "typer>=0.29.1",
@@ -27,6 +28,23 @@ loregraph-mcp = "loregraph.server:main"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "src/loregraph", "skills/loregraph", "skills/loregraph-bootstrap", "hatch_build.py",
+    "web/explorer/src", "web/explorer/index.html", "web/explorer/package.json",
+    "web/explorer/package-lock.json", "web/explorer/tsconfig.json", "web/explorer/generate-types.mjs",
+]
+
+[tool.hatch.build.targets.wheel]
+only-include = ["src/loregraph", "skills/loregraph", "skills/loregraph-bootstrap"]
+dev-mode-dirs = ["src"]
+
+[tool.hatch.build.targets.wheel.sources]
+"src" = ""
+"skills" = "loregraph/_assets/skills"
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+
 [tool.ruff]
 target-version = "py313"
 
@@ -39,6 +57,7 @@ allowed-confusables = ["’"]
 
 [dependency-groups]
 dev = [
+    "hatchling>=1.33.0",
     "loregraph[web]",
     "pytest>=9.2.0",
     "ruff>=0.17.5",

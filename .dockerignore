@@ -3,6 +3,11 @@
 !uv.lock
 !README.md
 !LICENSE
+!hatch_build.py
+!skills/
+!skills/**/
+!skills/**/*.md
+!skills/**/*.py
 !src/
 !src/loregraph/
 !src/loregraph/**/

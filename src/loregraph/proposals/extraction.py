@@ -1,15 +1,12 @@
-"""Extract proposals through Codex; never activate them as a model side effect."""
+"""Extract proposals from evidence; never activate them as a model side effect."""
 
-import asyncio
 import json
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from typing import Any, Protocol
+from functools import partial
+from typing import Protocol
 
-from pydantic import BaseModel, ValidationError
-
-from loregraph.errors import LearningError
+from loregraph.codex_runner import CODEX_TIMEOUT_SECONDS, codex_json
 from loregraph.learnings.models import EvidenceInput, ModuleInput
+from loregraph.model_runner import ModelRunner
 from loregraph.proposals.models import ExtractionResult, SynthesisContext
 
 TRANSFER_CRITERION = (
@@ -25,8 +22,6 @@ TRANSFER_CRITERION = (
     "guidance and use the feature as evidence. Do not invent a principle to rescue a task request. "
 )
 
-CODEX_TIMEOUT_SECONDS = 120
-
 
 class Extractor(Protocol):
     async def extract(
@@ -37,30 +32,9 @@ class Extractor(Protocol):
     ) -> ExtractionResult: ...
 
 
-def _strict_schema(value: Any) -> None:
-    """Codex's structured output requires every object property to be required."""
-    if isinstance(value, dict):
-        value.pop("default", None)
-        # Strict output requires a bare reference. Keep field descriptions on
-        # the enclosing schema so the extractor still sees citation instructions.
-        if "$ref" in value and len(value) > 1:
-            value["anyOf"] = [{"$ref": value.pop("$ref")}]
-        if value.get("type") == "object":
-            value["additionalProperties"] = False
-            value["required"] = list(value.get("properties", {}))
-        for child in value.values():
-            _strict_schema(child)
-    elif isinstance(value, list):
-        for child in value:
-            _strict_schema(child)
-
-
-class CodexExtractor:
-    def __init__(
-        self, command: str = "codex", timeout: float = CODEX_TIMEOUT_SECONDS
-    ) -> None:
-        self.command = command
-        self.timeout = timeout
+class ModelExtractor:
+    def __init__(self, run_json: ModelRunner) -> None:
+        self.run_json = run_json
 
     async def extract(
         self,
@@ -133,65 +107,11 @@ class CodexExtractor:
             + "\nEvidence (JSON data):\n"
             + evidence.model_dump_json()
         )
-        async with asyncio.timeout(self.timeout):
-            return await codex_json(prompt, ExtractionResult, command=self.command)
+        return await self.run_json(prompt, ExtractionResult)
 
 
-async def codex_json[T: BaseModel](
-    prompt: str, output_type: type[T], *, command: str = "codex"
-) -> T:
-    """Run isolated, structured analysis outside any database transaction.
-
-    Callers bound the run with asyncio.timeout; cancellation kills the process.
-    """
-    with TemporaryDirectory(prefix="loregraph-extract-") as directory:
-        root = Path(directory)
-        schema = output_type.model_json_schema()
-        _strict_schema(schema)
-        (root / "schema.json").write_text(json.dumps(schema))
-        output = root / "result.json"
-        try:
-            process = await asyncio.create_subprocess_exec(
-                command,
-                "exec",
-                "--ignore-user-config",
-                "--ephemeral",
-                "--sandbox",
-                "read-only",
-                "--skip-git-repo-check",
-                "-c",
-                "features.shell_tool=false",
-                "-c",
-                "features.apps=false",
-                "-c",
-                'web_search="disabled"',
-                "--output-schema",
-                str(root / "schema.json"),
-                "--output-last-message",
-                str(output),
-                "-",
-                cwd=root,
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.DEVNULL,
-            )
-        except OSError as exc:
-            raise LearningError(
-                "Cannot start Codex extraction. Install and sign in to the Codex CLI."
-            ) from exc
-        try:
-            await process.communicate(prompt.encode())
-        except asyncio.CancelledError:
-            process.kill()
-            await process.wait()
-            raise
-        if process.returncode != 0 or not output.exists():
-            raise LearningError(
-                "Codex extraction failed. Check `codex login status` and retry the saved job."
-            )
-        try:
-            return output_type.model_validate_json(output.read_text())
-        except (ValidationError, OSError) as exc:
-            raise LearningError(
-                "Codex did not return valid proposal JSON. Evidence remains saved."
-            ) from exc
+class CodexExtractor(ModelExtractor):
+    def __init__(
+        self, command: str = "codex", timeout: float = CODEX_TIMEOUT_SECONDS
+    ) -> None:
+        super().__init__(partial(codex_json, command=command, timeout_seconds=timeout))

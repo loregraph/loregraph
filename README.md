@@ -10,15 +10,17 @@ Two reviews catch the same checkout bug. One asks for receipt emails to wait unt
 
 ## Try it locally
 
-With Git, Make, [uv](https://docs.astral.sh/uv/) and Docker Compose installed, start Docker and run these commands.
+With Git, Make and Docker Compose installed, start Docker and run these commands.
 
 ```sh
 git clone https://github.com/agustincosta/loregraph.git
 cd loregraph
-make up
+make demo
 ```
 
-When you see `OK: LoreGraph is reachable.`, [save a review comment and recall it from a different file](docs/getting-started.md#2-save-a-correction). You can try this with a local database before connecting an agent or model provider.
+Open the [demo review queue](http://127.0.0.1:8510/?view=review), select the checkout merge above and click **Accept**. Run `make demo-recall` to see which rule applies to `checkout/confirmations.py` and read both review comments. The proposal is prepared in advance and the demo runs without a model-provider account.
+
+[Demo walkthrough and cleanup](docs/getting-started.md#try-the-review-queue) · [Start your own graph](docs/getting-started.md#1-start-a-local-graph)
 
 ## How it works
 
@@ -26,7 +28,11 @@ When you see `OK: LoreGraph is reachable.`, [save a review comment and recall it
 - **Recall it where it applies.** Codex and Claude Code can query LoreGraph over MCP using the task, changed files and topics. Each repository has its own Neo4j graph.
 - **Review changes over time.** Reviewers can merge overlapping rules, preserve exceptions and flag conflicts. The graph keeps the evidence and earlier revisions.
 
-Embeddings run locally. Optional extraction and consolidation workers send selected evidence to the configured Codex provider. [Review and consolidation guide](docs/review.md)
+Embeddings run locally. Optional workers turn selected evidence into proposals using the Codex CLI on a developer machine or the OpenAI API in a hosted deployment. Hosted workers default to `gpt-6.2-sol`. [Hosted worker setup](docs/deploy.md#3-enable-openai-workers)
+
+The Python wheel includes the explorer and both agent skills. [Install the explorer from a wheel](docs/explorer.md#install-from-a-wheel) · [Connect an agent](docs/agents.md)
+
+If a worker fails, it prints an inspection command. The saved job explains what to check before retrying. [Troubleshoot a failed job](docs/review.md#troubleshoot-a-failed-job)
 
 ## License and credit
 

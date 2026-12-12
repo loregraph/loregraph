@@ -2,6 +2,8 @@
 
 For a local connection, choose the database for the repository where your agent will work. For a shared service, use the [hosted MCP connection](hosting.md#connect-an-agent-to-a-hosted-project).
 
+From the environment where you installed LoreGraph, run `loregraph skills-path` to find the `loregraph` and `loregraph-bootstrap` directories. Copy or link the full directory for each skill you want. The bootstrap skill includes its transcript reader and import instructions. When configuring local MCP from a wheel, use the absolute path to the `loregraph-mcp` executable in that environment.
+
 ## Connect Codex
 
 The `loregraph-mcp` entry point exposes `recall`, `inspect`, `remember`, `revise`,
@@ -67,7 +69,7 @@ Link the LoreGraph skill once for all your Claude Code worktrees:
 
 ```sh
 mkdir -p ~/.claude/skills
-ln -s ~/projects/loregraph/skills/loregraph ~/.claude/skills/
+ln -s "$(loregraph skills-path)/loregraph" ~/.claude/skills/
 ```
 
 Start `claude` in a worktree of the target repository, approve the project server when prompted,

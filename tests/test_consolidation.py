@@ -64,7 +64,7 @@ class ControlledConsolidator:
     async def compare(self, sources, modules):
         self.calls += 1
         if self.fail:
-            raise RuntimeError("Temporary failure")
+            raise RuntimeError("PRIVATE_PROVIDER_DETAIL")
         if self.action == "retire":
             return ConsolidationDecision(
                 action="retire",
@@ -552,9 +552,11 @@ def test_consolidation_failure_retry_and_no_change_audit(
         model.fail = True
         maintenance = ConsolidationStore(store.database, model, store.embedder)
         identifier = (await maintenance.scan())[0]
-        with pytest.raises(LearningError, match="Temporary failure"):
+        with pytest.raises(LearningError, match="analysis provider failed"):
             await maintenance.process(identifier)
-        assert (await maintenance.inspect(identifier)).status == JobStatus.FAILED
+        failed = await maintenance.inspect(identifier)
+        assert failed.status == JobStatus.FAILED
+        assert failed.error and "PRIVATE_PROVIDER_DETAIL" not in failed.error
         assert await maintenance.next_job() is None
         async with store.database.session() as session:
             await (
@@ -569,6 +571,7 @@ def test_consolidation_failure_retry_and_no_change_audit(
         await run_worker(maintenance, once=True)
         item = await maintenance.inspect(identifier)
         assert item.attempts == 2
+        assert item.error is None
         assert item.decision is not None and item.decision.action == "keep"
         assert item.review_status is None
         assert await maintenance.scan() == []

@@ -25,13 +25,38 @@ jobs:
       - run: uv run --locked ty check
       - run: uv run --locked pytest -q
       - run: npm --prefix web/explorer ci
-      - run: npm --prefix web/explorer run build
-      - run: uv build --wheel
+      - run: npm --prefix web/explorer run types:check
+      - run: uv build
+      - name: Install the wheel outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          uv venv --python 3.13 wheel-env
+          . wheel-env/bin/activate
+          set -- "$GITHUB_WORKSPACE"/dist/*.whl
+          uv pip install "$1[web]"
+          skills=$(loregraph skills-path)
+          test -f "$skills/loregraph/SKILL.md"
+          test -f "$skills/loregraph-bootstrap/SKILL.md"
+          test -f "$skills/loregraph-bootstrap/references/session-import.md"
+          python "$skills/loregraph-bootstrap/scripts/session_messages.py" --help
+          python - <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+          from loregraph.cli.review import explorer_assets
+
+          dist = explorer_assets(None, required=True)
+          assert dist.is_relative_to(Path(sys.prefix))
+          assets = re.findall(r'(?:src|href)="\./(assets/[^"]+)"', (dist / "index.html").read_text())
+          assert {Path(asset).suffix for asset in assets} == {".js", ".css"}
+          assert all((dist / asset).is_file() for asset in assets)
+          PY
 
   team-deployment:
     runs-on: ubuntu-latest
     env:
-      COMPOSE_FILE: compose.yaml:deploy/compose.team.yaml
+      COMPOSE_FILE: compose.yaml:deploy/compose.team.yaml:deploy/compose.openai.yaml
+      LOREGRAPH_OPENAI_API_KEY: ci-fixture-only
       LOREGRAPH_NEO4J_PASSWORD: ci-disposable-graph
       LOREGRAPH_PUBLIC_URL: http://127.0.0.1:8000
       LOREGRAPH_OIDC_ISSUER: https://issuer.example.invalid
@@ -42,8 +67,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker compose up -d --build --wait
       - run: docker compose exec -T web loregraph doctor
+      - name: Check the worker containers on an empty queue
+        run: |
+          docker compose exec -T web sh -ec 'test -z "${LOREGRAPH_OPENAI_API_KEY:-}"'
+          docker compose exec -T extraction sh -ec 'test "$LOREGRAPH_ANALYSIS_PROVIDER" = openai && ! command -v codex && loregraph worker --once'
+          docker compose exec -T consolidation loregraph consolidation worker --once
       - run: curl --fail --silent http://127.0.0.1:8000/auth | grep -F 'Sign in with your work account'
       - if: failure()
         run: docker compose logs --tail=100
       - if: always()
         run: docker compose down --volumes
+
+  checkout-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: make demo
+      - name: Accept the prepared merge and recall its evidence
+        run: |
+          make demo-recall | grep -Fx 'Matching rules: 2'
+          origin=http://127.0.0.1:8510
+          api="$origin/api/explorer"
+          item=$(curl -fsS "$api/reviews" | jq -er '.items | select(length == 1) | .[0] | select(.action == "merge") | .id')
+          curl -fsS -H "Origin: $origin" --json '{"expected_version":1,"reason":"Reviewed both checkout comments."}' \
+            "$api/consolidations/$item/decision?accept=true" | jq -e '.review_status == "accepted"'
+          make demo-recall > "$RUNNER_TEMP/checkout-recall.txt"
+          grep -Fx 'Matching rules: 1' "$RUNNER_TEMP/checkout-recall.txt"
+          grep -Fx 'Send receipts and shipping notifications after the order commits.' "$RUNNER_TEMP/checkout-recall.txt"
+          grep -F 'demo/receipt-review — A rolled-back order should never get a receipt.' "$RUNNER_TEMP/checkout-recall.txt"
+          grep -F 'demo/shipping-review — The carrier saw a shipment we rolled back.' "$RUNNER_TEMP/checkout-recall.txt"
+      - if: always()
+        run: make demo-reset

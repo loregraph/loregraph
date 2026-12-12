@@ -13,6 +13,10 @@ class LearningError(Exception):
     """An operation cannot be applied to the requested learning or scope."""
 
 
+class ProviderError(LearningError):
+    """An operator-facing analysis failure safe to store and print."""
+
+
 class LearningNotFound(LearningError):
     pass
 

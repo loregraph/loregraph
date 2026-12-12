@@ -36,3 +36,19 @@ its expected decisions out of model inputs.
 The small example in [tests/fixtures/learning.json](../tests/fixtures/learning.json)
 can grow as the data model settles. Use the real CLI for additional smoke checks;
 keep one-off validation scripts outside the repository.
+
+## Build a wheel
+
+From a checkout with uv and Node.js 22.12 or later, run `uv build`. It writes a source archive and a wheel to `dist/`. The wheel build installs the locked frontend dependencies and compiles the explorer in a temporary directory. Docker uses the explorer from its Node build stage. Editable Python installs can use `make explorer` to build and serve the checkout’s frontend.
+
+To check a wheel as a user would, install it in a new environment outside the checkout, start the explorer against an initialized graph, and run `loregraph skills-path` to find both skills. [Wheel installation](explorer.md#install-from-a-wheel)
+
+## Set up a new GitHub repository
+
+GitHub keeps the About description and topics in repository settings. When
+publishing LoreGraph in a fresh repository, run this from its checkout.
+
+```sh
+gh repo edit --description 'Repository memory for coding agents. Save code review feedback, recall it by task or file, and review proposed rule changes with their evidence. Self-hosted on Neo4j.' \
+  --add-topic agent-memory,ai-agents,claude-code,code-review,codex,knowledge-graph,long-term-memory,mcp-server,neo4j,self-hosted
+```

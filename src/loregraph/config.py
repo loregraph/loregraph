@@ -2,6 +2,7 @@
 
 import os
 from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Self
 from uuid import UUID
@@ -20,6 +21,11 @@ ENV_CONFIG = SettingsConfigDict(
 )
 
 
+class AnalysisProvider(StrEnum):
+    CODEX = "codex"
+    OPENAI = "openai"
+
+
 class Settings(BaseSettings):
     model_config = ENV_CONFIG
 
@@ -28,6 +34,9 @@ class Settings(BaseSettings):
     neo4j_password: SecretStr = Field(min_length=1)
     neo4j_database: str = "neo4j"
     embedding_cache: Path = Path(".local/models")
+    analysis_provider: AnalysisProvider = AnalysisProvider.CODEX
+    openai_api_key: SecretStr | None = Field(default=None, repr=False)
+    openai_model: str = Field(default="gpt-6.2-sol", min_length=1)
     consolidation_schedule: str | None = None
 
     local_actor_id: UUID | None = None
@@ -54,6 +63,14 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Set both LOREGRAPH_LOCAL_ACTOR_ID and LOREGRAPH_LOCAL_ACTOR_NAME."
             )
+        return self
+
+    @model_validator(mode="after")
+    def require_provider_credentials(self) -> Self:
+        if self.analysis_provider == AnalysisProvider.OPENAI and not (
+            self.openai_api_key and self.openai_api_key.get_secret_value().strip()
+        ):
+            raise ValueError("Set LOREGRAPH_OPENAI_API_KEY for the OpenAI workers.")
         return self
 
     @property

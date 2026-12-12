@@ -2,10 +2,22 @@
 
 Browse rules and their evidence, follow graph connections and review proposed changes. The screenshots use fictional checkout feedback.
 
+## Install from a wheel
+
+With Python 3.13 or later and a LoreGraph wheel, install the `web` extra in a virtual environment. Substitute the path to your wheel and the environment file for your repository’s [initialized Neo4j database](database.md#local-setup).
+
+```sh
+uv venv --python 3.13
+. .venv/bin/activate
+uv pip install '/path/to/loregraph-0.1.0-py3-none-any.whl[web]'
+loregraph explorer --env-file /path/to/project-memory.env
+```
+
+Open [the explorer](http://127.0.0.1:8502). The wheel includes the built interface, so it can run from any directory without Node.js. The same files serve `loregraph review` and `loregraph auth serve`. [Build a wheel from source](development.md#build-a-wheel)
+
 ## Explore learnings and review changes
 
-Build the React explorer with Node 22.12 or later, then start it from the
-LoreGraph checkout.
+When developing from a checkout, build the React explorer with Node 22.12 or later, then start it.
 
 ```sh
 npm --prefix web/explorer ci
@@ -18,8 +30,7 @@ the repository's local Neo4j configuration, or `--port` to change the loopback
 port. `loregraph review` opens the same app. Python serves the compiled assets
 and API from one process. Node is only needed for the build.
 
-For a shared repository, build the same assets on the LoreGraph host and run
-`uv run --extra web loregraph auth serve`. Members open the project base URL
+For a shared repository, run `loregraph auth serve` from the environment with the web extra. Members open the project base URL
 (for example, `https://loregraph.example.com/projects/billing/` on a multi-project host)
 and sign in. Both commands accept `--assets /path/to/dist` when the build is
 outside the checkout.

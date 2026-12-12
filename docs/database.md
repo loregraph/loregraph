@@ -171,4 +171,5 @@ identify their generator, last editor, and reviewer. Run
 uv run loregraph actors
 ```
 
-to look up saved actor IDs and their display names and types.
+to look up saved actor IDs and their display names and types. For a shared
+graph, [set up sign-in and invite reviewers](hosting.md#share-a-repository-graph-with-invited-teammates).

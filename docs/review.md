@@ -27,13 +27,12 @@ uv run loregraph proposal dismiss <another-proposal-id> --expected-version 1 \
   "This was a temporary task request."
 ```
 
-Extraction runs through the installed, signed-in Codex CLI and sends the selected
-text, its authored context, and retrieved related evidence and guidance to its
-model provider. It uses a read-only temporary directory, structured
-output, and no unrelated user MCP configuration. The graph and embedding
-inference remain local. Use this provider only when the repository's selected
-and related memory may be sent to it. This is the first provider; fully offline
-extraction is not implemented.
+Extraction sends the selected text, its authored context, and related evidence
+and guidance to the configured model provider. Embeddings run on the LoreGraph
+host. Choose a provider that may receive the repository’s selected evidence.
+
+- **Local development** uses the installed, signed-in Codex CLI by default. It runs in a read-only temporary directory with structured output.
+- **Hosted workers** can call the OpenAI Responses API directly. The optional Compose services select `openai`. For a worker run from a checkout, set `LOREGRAPH_ANALYSIS_PROVIDER=openai` and `LOREGRAPH_OPENAI_API_KEY` in its repository environment file. Set `LOREGRAPH_OPENAI_MODEL` to override `gpt-6.2-sol` with a model supporting structured outputs. [Hosted worker setup](deploy.md#3-enable-openai-workers)
 
 Evidence is committed before extraction. Failed jobs retain it for inspection
 and retry with `job inspect <id>` and `job process <id>`. An identical import
@@ -55,6 +54,30 @@ then run `proposal edit <id> edit.json`. Content includes guidance fields, `quot
 and check relationship targets before adding them. Stale edits or reviews fail.
 Acceptance creates or revises the learning and records the review in one
 transaction; identical retries are safe.
+
+## Troubleshoot a failed job
+
+The worker prints the reason and an inspection command with the job ID.
+Read the `error` field with `loregraph job inspect <id>` for extraction or
+`loregraph consolidation inspect <id>` for a comparison.
+
+| What the worker reports | What to check |
+| --- | --- |
+| The provider rejected the output schema | Check the worker version and whether the configured provider supports the structured output LoreGraph requests. |
+| OpenAI authentication or model access failed | Check the worker’s project API key, its permissions and `LOREGRAPH_OPENAI_MODEL`. |
+| OpenAI declined the request or returned incomplete output | Review the saved evidence for a refusal. For incomplete output, retry and check the model’s output limits if it repeats. |
+| Codex authentication failed | Run `codex login status` as the user running the worker and verify the credentials used by its provider. |
+| The provider denied access | Check whether the worker account can use the configured model. |
+| The provider reached a rate or usage limit | Check the account’s available usage and retry when it has capacity. |
+| The provider service failed or the request timed out | Check provider availability and the worker’s network connection. When LoreGraph stops a run at its own deadline, the message gives the timeout in seconds. |
+| Codex finished with missing or invalid JSON | Retry the saved job. If it happens again, check compatibility between the CLI, model and output schema. |
+| Codex could not start or exited with an unrecognized error | Check the installed CLI, the worker’s PATH and its provider configuration. An unrecognized exit includes the numeric exit status. |
+
+After correcting the cause, run `loregraph job process <id>` or
+`loregraph consolidation process <id>` on the worker host. Reuse the same
+ID to keep the original evidence. A successful retry clears the error.
+New diagnostics omit raw provider output, prompts and credentials. Earlier
+failed jobs keep their recorded message until the next attempt.
 
 ## Learn a reusable decision from several sources
 
@@ -166,7 +189,7 @@ uv run loregraph consolidation worker
 
 By default the worker scans up to 20 new revisions initially and every minute, then analyzes
 pairs sequentially in this separate process. It sends both revisions, their
-evidence, and module definitions to the same Codex provider used for extraction.
+evidence, and module definitions to the same configured provider used for extraction.
 
 To run consolidation at fixed times, set a five-field cron expression in that
 repository's environment file. For example, this starts a batch at 03:00 UTC

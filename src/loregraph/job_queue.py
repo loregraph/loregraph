@@ -1,14 +1,22 @@
 """Claim, lease, and finish work in both Neo4j queues."""
 
+from collections.abc import AsyncGenerator, Awaitable
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from neo4j import AsyncManagedTransaction
+from pydantic import ValidationError
 
 from loregraph.db import Database
-from loregraph.errors import LearningConflict, LearningNotFound
+from loregraph.errors import (
+    LearningConflict,
+    LearningError,
+    LearningNotFound,
+    ProviderError,
+)
 
 
 class JobStatus(StrEnum):
@@ -175,3 +183,51 @@ async def fail_job(
         now=now,
     )
     await result.consume()
+
+
+async def call_provider[T](analysis: Awaitable[T]) -> T:
+    """Only an explicitly safe diagnostic can cross the provider boundary."""
+    try:
+        return await analysis
+    except ProviderError:
+        raise
+    except TimeoutError:
+        raise ProviderError(
+            "The analysis provider timed out. Check availability and retry the saved job."
+        ) from None
+    except Exception:
+        raise ProviderError(
+            "The analysis provider failed. Check the worker’s provider configuration and retry the saved job."
+        ) from None
+
+
+@asynccontextmanager
+async def record_job_failure(
+    database: Database, label: QueueLabel, job_id: UUID, token: str
+) -> AsyncGenerator[None]:
+    try:
+        yield
+    except Exception as exc:
+        if isinstance(exc, LearningNotFound):
+            # A missing reference can include an arbitrary provider-supplied name.
+            error = LearningNotFound(
+                "The job references missing graph data. Check its evidence, targets and scopes."
+            )
+        elif isinstance(exc, LearningError):
+            error = exc
+        elif isinstance(exc, ValidationError):
+            error = LearningError(
+                "LoreGraph could not validate the job data. Inspect the saved job before retrying."
+            )
+        else:
+            error = LearningError(
+                "The worker could not finish the job. Check database connectivity and the worker configuration before retrying."
+            )
+        async with database.session() as session:
+            await session.execute_write(
+                fail_job, label, str(job_id), token, str(error), datetime.now(UTC)
+            )
+        command = "job" if label == "ExtractionJob" else "consolidation"
+        raise type(error)(
+            f"{error} Inspect with `loregraph {command} inspect {job_id}`."
+        ) from None
