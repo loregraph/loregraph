@@ -357,6 +357,66 @@ def test_history_groups_comparisons_of_the_same_learnings(
     run(scenario())
 
 
+def test_retiring_both_removes_overlapping_reviews_and_worker_jobs(
+    store: LearningStore, run
+) -> None:
+    async def scenario() -> None:
+        await pair(store)
+        await store.remember(
+            RememberInput(
+                guidance="Use jobs for database work.",
+                evidence=EvidenceInput(source_id="third", text="Use a job here."),
+            ),
+            actor=None,
+        )
+        comparisons = ConsolidationStore(
+            store.database, ControlledConsolidator("merge"), store.embedder
+        )
+        first, second, queued = await comparisons.scan()
+        item = await comparisons.process(first)
+        other = await comparisons.process(second)
+        path = f"/api/explorer/consolidations/{first}"
+        headers = {"Origin": ORIGIN}
+        async with local_client(store) as client:
+            draft = await client.put(
+                path,
+                headers=headers,
+                json={
+                    "expected_version": item.version,
+                    "decision": {
+                        "action": "retire",
+                        "retire_targets": item.model_dump(mode="json")["inputs"],
+                        "reason": "Both describe a single task.",
+                    },
+                },
+            )
+            assert draft.json()["original_decision"]["action"] == "merge"
+            assert len((await client.get("/api/explorer/reviews")).json()["items"]) == 2
+            assert await comparisons.next_job() == queued
+
+            accepted = await client.post(
+                path + "/decision?accept=true",
+                headers=headers,
+                json={
+                    "expected_version": draft.json()["version"],
+                    "reason": "Reviewed.",
+                },
+            )
+            assert accepted.status_code == 200, accepted.text
+            assert (await client.get("/api/explorer/reviews")).json()["items"] == []
+            assert await comparisons.list(ReviewStatus.PENDING) == []
+            assert await comparisons.next_job() is None
+            assert len(await store.list_active()) == 1
+            outdated = await comparisons.inspect(second)
+            assert not outdated.inputs_current
+            assert outdated.decision == other.decision
+            assert [c.id for c in await comparisons.list(ReviewStatus.ACCEPTED)] == [
+                first
+            ]
+
+    run(scenario())
+
+
 def test_local_cypher_projects_relationships_and_rejects_writes(
     store: LearningStore, run
 ) -> None:
@@ -528,5 +588,31 @@ def test_review_queue_rejects_cross_origin_and_stale_decisions(
             assert [pair["latest"]["id"] for pair in dismissed.json()["pairs"]] == [
                 str(comparison.id)
             ]
+
+    run(scenario())
+
+
+def test_browsers_get_pages_for_missing_paths_and_wrong_hosts(
+    store: LearningStore, run
+) -> None:
+    page = {"Accept": "text/html"}
+    elsewhere = {**page, "Host": "localhost:8502"}
+
+    async def scenario() -> None:
+        async with local_client(store) as client:
+            missing = await client.get("/no-such-page", headers=page)
+            assert missing.status_code == 404
+            assert "Page not found" in missing.text
+            api = await client.get("/api/no-such-page", headers=page)
+            assert api.json() == {"detail": "Not Found"}
+
+            moved = await client.get("/no-such-page?a=1", headers=elsewhere)
+            assert moved.status_code == 400
+            assert f'href="{ORIGIN}/no-such-page?a=1"' in moved.text
+            assert (
+                await client.get("/pages.css", headers=elsewhere)
+            ).status_code == 200
+            refused = await client.get("/", headers={"Host": "localhost:8502"})
+            assert refused.json() == {"detail": "Use the configured LoreGraph URL."}
 
     run(scenario())

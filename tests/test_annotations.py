@@ -24,7 +24,7 @@ async def jobs_summary(store: LearningStore) -> tuple[list[str], str | None]:
 
 
 def test_annotations_recall_budget_scope_and_lifecycle(
-    store: LearningStore, run
+    store: LearningStore, run, monkeypatch
 ) -> None:
     async def scenario():
         await ModuleStore(store.database).set(
@@ -65,6 +65,14 @@ def test_annotations_recall_budget_scope_and_lifecycle(
         )
         assert result.annotations[0].limitation == "Adding a job is fine."
         assert len(result.context_json()) <= 4000
+        monkeypatch.setattr(
+            store.embedder, "query", lambda text: [0.0, 1.0] + [0.0] * 382
+        )
+        unrelated = await store.recall(
+            RecallInput(files=("app/jobs/read.py",), query="Update the license year.")
+        )
+        assert unrelated.learnings == []
+        assert unrelated.annotations == result.annotations
         tiny = await store.recall(
             RecallInput(files=("app/jobs/read.py",), max_chars=512)
         )

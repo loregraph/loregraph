@@ -330,6 +330,12 @@ export interface components {
                 components["schemas"]["LearningRef"],
                 components["schemas"]["LearningRef"]
             ];
+            /**
+             * Inputs Current
+             * @description Whether both pinned revisions are still in recall.
+             * @default true
+             */
+            inputs_current: boolean;
             /** @description Comparison progress. */
             status: components["schemas"]["JobStatus"];
             /**

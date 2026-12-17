@@ -1,3 +1,4 @@
+import json
 from uuid import uuid4
 
 from loregraph.learnings.models import (
@@ -50,6 +51,10 @@ def test_rank_fusion_deduplicates_channels_and_budget_keeps_whole_guidance() -> 
     assert [item.guidance for item in result.learnings] == [first.guidance]
     assert result.omitted == 1
     assert len(result.context_json()) <= budget
+    assert "\n" not in result.context_json()
+    assert json.loads(result.context_json()) == result.model_dump(
+        mode="json", exclude={"learnings": {"__all__": {"annotations"}}}
+    )
     assert first.retrieval == []  # Ranking does not mutate the caller's records.
 
     # Tied graph scores must not cancel a clearer keyword match based on UUID order.
@@ -174,6 +179,23 @@ def test_hybrid_search_respects_scope_lifecycle_and_exceptions(
             RetrievalChannel.GRAPH,
             RetrievalChannel.TOPIC,
         }
+        # Here the task describes the general rule and only the exception may
+        # appear on this file. Its own embedding supplies no task signal.
+        async with store.database.session() as session:
+            await (
+                await session.run(
+                    "MATCH (:Learning {id: $id})-[:HAS_REVISION]->(r) SET r.embedding = $vector",
+                    id=str(exception.id),
+                    vector=[0.0, 1.0] + [0.0] * 382,
+                )
+            ).consume()
+        override = await store.recall(
+            RecallInput(
+                files=("db/migrate/change.py",),
+                query="Make two writes commit together.",
+            )
+        )
+        assert [item.id for item in override.learnings] == [exception.id]
         unscoped = await store.recall(
             RecallInput(query="database transaction", explain=True)
         )
@@ -234,9 +256,80 @@ def test_index_rebuild_restores_search_for_preexisting_guidance(
                 "MATCH (r:LearningRevision) REMOVE r:SearchableRevision, r.embedding, r.embedding_model, r.search_text"
             )
             await result.consume()
+        literal = await store.recall(
+            RecallInput(query="source evidence", files=("guide.py",))
+        )
+        assert [item.id for item in literal.learnings] == [saved.id]
         assert await store.rebuild_index() == 1
         result = await store.recall(RecallInput(query="source evidence"))
         assert [item.id for item in result.learnings] == [saved.id]
+
+    run(scenario())
+
+
+def test_scoped_tasks_can_abstain_per_file_and_find_named_symbols(
+    store: LearningStore, run
+) -> None:
+    async def scenario():
+        topic = await TopicStore(store.database).add(TopicInput(name="Reporting"))
+        await ModuleStore(store.database).set(
+            ModuleInput(name="reports", patterns=("reports/**",))
+        )
+        report = await store.remember(
+            RememberInput(
+                guidance="Preserve the reports.REPORT_HEADER fields on export.",
+                evidence=EvidenceInput(
+                    source_id="reports", text="Keep the export header."
+                ),
+                scope=LearningScope(modules=("reports",)),
+                topic_names=(topic.name,),
+            ),
+            actor=None,
+        )
+        job = await store.remember(
+            RememberInput(
+                guidance="Re-enqueue failed jobs.",
+                evidence=EvidenceInput(source_id="jobs", text="Retry failed jobs."),
+                scope=LearningScope(files=("jobs.py",)),
+            ),
+            actor=None,
+        )
+        # Keep the report a weak vector hit even when it shares words and a topic.
+        async with store.database.session() as session:
+            await (
+                await session.run(
+                    "MATCH (:Learning {id: $id})-[:HAS_REVISION]->(r) SET r.embedding = $vector",
+                    id=str(report.id),
+                    vector=[0.4, 0.9165] + [0.0] * 382,
+                )
+            ).consume()
+        path = "reports/layout.css"
+        request = RecallInput(
+            files=(path,),
+            query="Adjust the margin in the report panel.",
+            topic_names=(topic.name,),
+        )
+        unrelated = await store.recall(request)
+        assert (
+            unrelated.scope_checked
+            and unrelated.learnings == []
+            and unrelated.omitted == 0
+        )
+        multiple = await store.recall(
+            RecallInput(
+                files=(path, "jobs.py"),
+                query="Schedule another attempt after a failure.",
+            )
+        )
+        assert [item.id for item in multiple.learnings] == [job.id]
+        literal = await store.recall(
+            RecallInput(
+                files=(path,), query="Update the `reports.REPORT_HEADER` contract."
+            )
+        )
+        assert [item.id for item in literal.learnings] == [report.id]
+        browse = await store.recall(RecallInput(files=(path,)))
+        assert [item.id for item in browse.learnings] == [report.id]
 
     run(scenario())
 

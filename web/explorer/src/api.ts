@@ -47,16 +47,27 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, signal?: AbortSignal, init?: RequestInit, prefix = "api/explorer"): Promise<T> {
-  const response = await fetch(prefix + path, { ...init, signal });
+  let response: Response;
+  try {
+    response = await fetch(prefix + path, { ...init, signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ApiError(0, "LoreGraph is not responding. Check that the server is running, then try again.");
+  }
   if (!response.ok) {
     const data = await response.json().catch(() => null);
     const details = Array.isArray(data?.detail)
       ? data.detail.map((issue: { msg: string }) => issue.msg).join(" ")
-      : data?.detail || "LoreGraph could not complete the request.";
+      : data?.detail || (response.status >= 500
+        ? "LoreGraph hit an unexpected problem. Try again in a moment."
+        : "LoreGraph could not complete the request.");
     throw new ApiError(response.status, details);
   }
   return response.json() as Promise<T>;
 }
+
+/** A missing record, or an identifier in the URL that could never match one. */
+export const isMissing = (status?: number) => status === 404 || status === 422;
 
 export function useResource<T>(path: string | null, version = 0, prefix = "api/explorer") {
   const key = path ? `${version}:${path}` : "";
@@ -96,6 +107,9 @@ export const sentenceCase = (value: string) => {
   const text = value.replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
+/** Formats a count with its noun, such as "1 revision" or "3 revisions". */
+export const pluralize = (count: number, singular: string, plural = `${singular}s`) =>
+  `${count} ${count === 1 ? singular : plural}`;
 
 export function graphPath(focus: GraphFocus, offset = 0) {
   const query = new URLSearchParams({

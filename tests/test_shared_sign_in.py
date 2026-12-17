@@ -131,9 +131,12 @@ def use_app_transport(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def callback(
-    browser: httpx2.AsyncClient, sign_in: dict[str, str], prefix: str = ""
+    browser: httpx2.AsyncClient,
+    sign_in: dict[str, str],
+    prefix: str = "",
+    login: dict[str, str] | None = None,
 ) -> httpx2.Response:
-    init = await browser.get(f"{prefix}/auth/login")
+    init = await browser.get(f"{prefix}/auth/login", params=login)
     assert init.status_code == 302
     params = parse_qs(urlsplit(init.headers["location"]).query)
     assert params["code_challenge_method"] == ["S256"]
@@ -170,7 +173,9 @@ def test_browser_sign_in_and_mcp_share_verified_attribution(
             ) as browser,
         ):
             assert (await browser.get("/api/explorer/learnings")).status_code == 401
-            assert (await callback(browser, sign_in)).status_code == 403
+            denied = await callback(browser, sign_in)
+            assert denied.status_code == 403
+            assert '<link rel="stylesheet" href="/pages.css">' in denied.text
             await auth.invite("Ana@example.test")
             sign_in["verified"] = "no"
             assert (await callback(browser, sign_in)).status_code == 403
@@ -194,10 +199,29 @@ def test_browser_sign_in_and_mcp_share_verified_attribution(
                 )
             ).status_code == 403
             origin = {"Origin": config.public_origin}
-            issued = await browser.post("/auth/token", headers=origin)
+            assert (
+                await browser.post("/auth/token", headers=origin, data={"expires": "7"})
+            ).status_code == 400
+            issued = await browser.post(
+                "/auth/token",
+                headers=origin,
+                data={"name": "  Codex <laptop>  ", "expires": "never"},
+                follow_redirects=True,
+            )
             assert issued.status_code == 200
+            assert issued.headers["cache-control"] == "no-store"
+            assert "style-src 'self'" in issued.headers["content-security-policy"]
             token = re.search(r'<code id="personal-token">([^<]+)</code>', issued.text)
             assert token is not None
+            reloaded = await browser.get("/auth/token/new")
+            assert reloaded.headers["location"] == "/auth?notice=token-shown"
+            listed = await browser.get("/auth")
+            assert "ana@example.test" in listed.text
+            assert "Not used yet" in listed.text
+            assert "Never expires" in listed.text
+            assert "Codex &lt;laptop&gt;" in listed.text
+            assert f"{token[1][:6]}••••••" in listed.text
+            assert token[1] not in listed.text
             remote = RemoteSettings.model_validate(
                 {"shared_url": config.public_url, "personal_token": token[1]}
             )
@@ -250,7 +274,8 @@ def test_browser_sign_in_and_mcp_share_verified_attribution(
                 await browser.get("/api/me", headers={"Host": "foreign.example"})
             ).status_code == 400
             assert saved.created_by is not None
-            identifier = (await auth.personal_tokens(saved.created_by))[0]
+            assert "Last used" in (await browser.get("/auth")).text
+            identifier = (await auth.personal_tokens(saved.created_by))[0].id
             assert (
                 await browser.post(f"/auth/token/{identifier}/revoke", headers=origin)
             ).status_code == 303
@@ -261,12 +286,180 @@ def test_browser_sign_in_and_mcp_share_verified_attribution(
 
             second = await auth.issue(saved.created_by, CredentialKind.PERSONAL)
             assert second
+            legacy = (await auth.personal_tokens(saved.created_by))[0]
+            async with store.database.session() as session:
+                await (
+                    await session.run(
+                        "MATCH (c:AuthCredential {id: $id}) REMOVE c.prefix",
+                        id=str(legacy.id),
+                    )
+                ).consume()
+            assert "Prefix unavailable" in (await browser.get("/auth")).text
+            renamed = await browser.post(
+                f"/auth/token/{legacy.id}/rename", headers=origin, data={"name": "CI"}
+            )
+            assert renamed.status_code == 303
+            assert "<strong>CI</strong>" in (await browser.get("/auth")).text
+            assert (
+                await auth.resolve(second.secret, CredentialKind.PERSONAL) is not None
+            )
             assert await auth.revoke("ana@example.test")
             assert (await browser.get("/api/me")).status_code == 401
             assert await auth.resolve(second.secret, CredentialKind.PERSONAL) is None
             await auth.invite("ana@example.test")
             assert await auth.resolve(second.secret, CredentialKind.PERSONAL) is None
             assert (await store.inspect(saved.id)).created_by == saved.created_by
+
+    run(scenario())
+
+
+def test_mcp_clients_connect_with_oauth(
+    store: LearningStore,
+    submission: RememberInput,
+    config: AuthSettings,
+    run,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sign_in = fake_oidc(monkeypatch, config)
+    app = create_web_app(store, sign_in=config)
+    use_app_transport(app, monkeypatch)
+    origin = {"Origin": config.public_origin}
+    redirect_uri = "http://127.0.0.1:4321/callback"
+    verifier = "an-example-code-verifier-that-is-long-enough-for-pkce"
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+
+    async def scenario() -> None:
+        async with (
+            app.router.lifespan_context(app),
+            httpx2.AsyncClient(
+                transport=httpx2.ASGITransport(app=app), base_url=config.public_origin
+            ) as browser,
+            httpx2.AsyncClient(
+                transport=httpx2.ASGITransport(app=app), base_url=config.public_origin
+            ) as agent,
+        ):
+            await AuthStore(store.database).invite("ana@example.test")
+            challenged = await agent.post("/mcp/", json={})
+            assert challenged.status_code == 401
+            found = re.search(
+                r'resource_metadata="([^"]+)"', challenged.headers["www-authenticate"]
+            )
+            assert found
+            resource = (await agent.get(found[1])).json()
+            assert resource["resource"] == f"{config.public_origin}/mcp/"
+            issuer = urlsplit(resource["authorization_servers"][0]).path
+            server = (
+                await agent.get(f"/.well-known/oauth-authorization-server{issuer}")
+            ).json()
+            client = (
+                await agent.post(
+                    server["registration_endpoint"],
+                    json={
+                        "client_name": "Example Agent",
+                        "redirect_uris": [redirect_uri],
+                        "token_endpoint_auth_method": "none",
+                        "grant_types": ["authorization_code", "refresh_token"],
+                    },
+                )
+            ).json()
+            authorization = {
+                "response_type": "code",
+                "client_id": client["client_id"],
+                "redirect_uri": redirect_uri,
+                "code_challenge": challenge.decode().rstrip("="),
+                "code_challenge_method": "S256",
+                "state": "agent-state",
+                "resource": resource["resource"],
+            }
+            elsewhere = await agent.get(
+                server["authorization_endpoint"],
+                params=authorization | {"resource": "https://other.example/mcp/"},
+            )
+            assert "error=invalid_target" in elsewhere.headers["location"]
+            started = await agent.get(
+                server["authorization_endpoint"], params=authorization
+            )
+            connect = urlsplit(started.headers["location"]).path
+            request_id = connect.rsplit("/", 1)[1]
+
+            assert (
+                "Sign in to connect Example Agent" in (await browser.get(connect)).text
+            )
+            signed_in = await callback(browser, sign_in, login={"connect": request_id})
+            assert signed_in.headers["location"] == connect
+            consent = await browser.get(connect)
+            assert "Connect Example Agent?" in consent.text
+            assert (
+                "form-action 'self' http://127.0.0.1:4321;"
+                in (consent.headers["content-security-policy"])
+            )
+            assert (
+                await browser.post(connect, data={"decision": "allow"})
+            ).status_code == 403
+            approved = await browser.post(
+                connect, headers=origin, data={"decision": "allow"}
+            )
+            returned = urlsplit(approved.headers["location"])
+            assert returned.netloc == "127.0.0.1:4321"
+            answer = parse_qs(returned.query)
+            assert answer["state"] == ["agent-state"]
+            assert (
+                await browser.post(connect, headers=origin, data={"decision": "allow"})
+            ).status_code == 404
+
+            exchange = {
+                "grant_type": "authorization_code",
+                "code": answer["code"][0],
+                "redirect_uri": redirect_uri,
+                "client_id": client["client_id"],
+                "code_verifier": verifier,
+            }
+            tokens = (await agent.post(server["token_endpoint"], data=exchange)).json()
+            assert tokens["expires_in"] == 3600
+            reused = await agent.post(server["token_endpoint"], data=exchange)
+            assert reused.json()["error"] == "invalid_grant"
+
+            remote = RemoteSettings.model_validate(
+                {
+                    "shared_url": config.public_url,
+                    "personal_token": tokens["access_token"],
+                }
+            )
+            async with open_operations(remote=remote) as ops:
+                saved = await ops.call(
+                    "remember", TypeAdapter(Learning), request=submission
+                )
+            actor = (await browser.get("/api/me")).json()
+            assert str(saved.created_by) == actor["id"]
+            account = await browser.get("/auth")
+            assert "Example Agent" in account.text
+            assert "Last used" in account.text
+
+            refresh = {
+                "grant_type": "refresh_token",
+                "refresh_token": tokens["refresh_token"],
+                "client_id": client["client_id"],
+            }
+            rotated = (await agent.post(server["token_endpoint"], data=refresh)).json()
+            assert rotated["refresh_token"] != tokens["refresh_token"]
+            stale = await agent.post(server["token_endpoint"], data=refresh)
+            assert stale.json()["error"] == "invalid_grant"
+
+            assert saved.created_by is not None
+            [connection] = await app.state.oauth.connections(saved.created_by)
+            assert (
+                await browser.post(
+                    f"/auth/apps/{connection.id}/disconnect", headers=origin
+                )
+            ).headers["location"] == "/auth?notice=app-disconnected"
+            assert (
+                await agent.post(
+                    "/mcp/",
+                    json={},
+                    headers={"Authorization": f"Bearer {rotated['access_token']}"},
+                )
+            ).status_code == 401
+            assert "No connected apps" in (await browser.get("/auth")).text
 
     run(scenario())
 
@@ -299,8 +492,17 @@ def test_project_connections_isolate_credentials_and_memory(
             tokens: dict[str, str] = {}
             for name, graph in graphs.items():
                 prefix = f"/projects/{name}"
+                mcp_url = f"{config.public_origin}{prefix}/mcp"
                 assert (await browser.get(prefix)).headers["location"] == prefix + "/"
                 assert (await browser.get(prefix + "/api/me")).status_code == 401
+                resource = await browser.get(
+                    f"/.well-known/oauth-protected-resource{prefix}/mcp/"
+                )
+                assert resource.json()["resource"] == f"{mcp_url}/"
+                server = await browser.get(
+                    f"/.well-known/oauth-authorization-server{prefix}/mcp"
+                )
+                assert server.json()["authorization_endpoint"] == f"{mcp_url}/authorize"
                 assert (await callback(browser, sign_in, prefix)).status_code == 403
                 await AuthStore(graph.database).invite("ana@example.test")
                 signed_in = await callback(browser, sign_in, prefix)
@@ -308,8 +510,14 @@ def test_project_connections_isolate_credentials_and_memory(
                 assert signed_in.headers["location"] == prefix + "/auth"
                 account = await browser.get(prefix + "/auth")
                 assert f'action="{prefix}/auth/token"' in account.text
+                assert f'href="{prefix}/pages.css"' in account.text
+                stylesheet = await browser.get(prefix + "/pages.css")
+                assert stylesheet.status_code == 200
+                assert stylesheet.headers["content-type"].startswith("text/css")
                 issued = await browser.post(
-                    prefix + "/auth/token", headers={"Origin": config.public_origin}
+                    prefix + "/auth/token",
+                    headers={"Origin": config.public_origin},
+                    follow_redirects=True,
                 )
                 assert config.public_origin + prefix + "/mcp/" in issued.text
                 token = re.search(

@@ -28,6 +28,7 @@ from loregraph.errors import (
     ProviderError,
 )
 from loregraph.job_queue import (
+    CURRENT_PAIR,
     JobStatus,
     QueueLabel,
     call_provider,
@@ -42,6 +43,7 @@ from loregraph.job_queue import (
 from loregraph.learnings.models import (
     EvidenceInput,
     EvidenceStance,
+    Learning,
     LearningRef,
     LearningStatus,
     ModuleInput,
@@ -69,6 +71,7 @@ SCAN_NEIGHBORS = 9
 SCAN_RELATED = 8
 HISTORY_PREVIEW_CHARS = 120
 HISTORY_PAGE_SIZE = 25
+STALE_INPUT = "An input revision changed, retired, or was superseded. Scan again."
 
 
 class Consolidator(Protocol):
@@ -136,6 +139,14 @@ class CodexConsolidator(ModelConsolidator):
         super().__init__(codex_json)
 
 
+def _is_current(learning: Learning, ref: LearningRef) -> bool:
+    return (
+        learning.current_revision == ref.revision
+        and learning.status == LearningStatus.ACTIVE
+        and not learning.superseded_by
+    )
+
+
 async def _read(tx: AsyncManagedTransaction, identifier: str) -> Consolidation:
     row = await (
         await tx.run(
@@ -151,6 +162,8 @@ async def _read(tx: AsyncManagedTransaction, identifier: str) -> Consolidation:
     result = Consolidation.model_validate(data)
     for ref in result.inputs:
         learning = await read_learning(tx, str(ref.learning_id))
+        if not _is_current(learning, ref):
+            result.inputs_current = False
         result.sources.append(
             SynthesisLearning(target=ref, content=learning.revisions[ref.revision - 1])
         )
@@ -173,6 +186,9 @@ async def _claim(
     if item.status == JobStatus.COMPLETED:
         return item
     ensure_claimable(item, now, automatic=automatic)
+    # A reviewer can retire an input between polling and claiming the pair.
+    if not item.inputs_current:
+        raise LearningConflict(STALE_INPUT)
     await claim_job(tx, QUEUE, identifier, token, now)
     return await _read(tx, identifier)
 
@@ -212,14 +228,8 @@ async def _current(
     await lock_link_targets(tx, inputs + links)
     for ref in inputs:
         learning = await read_learning(tx, str(ref.learning_id))
-        if (
-            learning.current_revision != ref.revision
-            or learning.status != LearningStatus.ACTIVE
-            or learning.superseded_by
-        ):
-            raise LearningConflict(
-                "An input revision changed, retired, or was superseded. Scan again."
-            )
+        if not _is_current(learning, ref):
+            raise LearningConflict(STALE_INPUT)
 
 
 def _submission(
@@ -472,9 +482,10 @@ async def _history(
 async def _list(
     tx: AsyncManagedTransaction, status: ReviewStatus | None
 ) -> list[Consolidation]:
+    current = f"AND {CURRENT_PAIR} " if status == ReviewStatus.PENDING else ""
     result = await tx.run(
-        "MATCH (c:Consolidation) WHERE $status IS NULL OR c.review_status = $status "
-        "RETURN c.id AS id ORDER BY c.created_at, c.id",
+        "MATCH (j:Consolidation) WHERE ($status IS NULL OR j.review_status = $status) "
+        f"{current}RETURN j.id AS id ORDER BY j.created_at, j.id",
         status=status.value if status else None,
     )
     return [await _read(tx, row["id"]) for row in await result.data()]
@@ -490,6 +501,7 @@ async def _edit(
     item = await _lock(tx, identifier)
     if (
         item.version != request.expected_version
+        or not item.inputs_current
         or item.status == JobStatus.PROCESSING
         or item.review_status in (ReviewStatus.ACCEPTED, ReviewStatus.DISMISSED)
     ):

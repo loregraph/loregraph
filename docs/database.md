@@ -33,6 +33,10 @@ After upgrading to phase 9, rerun `schema init` for annotation and consolidation
 constraints. Restart existing MCP server sessions to load the new tools. Old
 learnings have no annotations until reviewed and revised; no reindex is required.
 
+After upgrading to phase 12, rerun `schema init` on hosted graphs to add the
+constraints for OAuth clients and connection requests. The Docker deployment
+runs it at startup.
+
 Open the Neo4j browser at <http://localhost:7474>. The username is `neo4j` and
 the password is `LOREGRAPH_NEO4J_PASSWORD` from `.env`. Docker applies that
 password when it creates the database; editing `.env` does not change the

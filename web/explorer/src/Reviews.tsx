@@ -1,13 +1,13 @@
 import { useMemo, useState, type FormEvent } from "react";
 import {
-  api, ApiError, sentenceCase, useLastDefined, useResource, type Candidate, type ConsolidationAction, type Consolidation, type Decision, type Evidence,
+  api, ApiError, isMissing, pluralize, sentenceCase, useLastDefined, useResource, type Candidate, type ConsolidationAction, type Consolidation, type Decision, type Evidence,
   type HistoryOutcome, type HistoryPage, type Navigate, type OpenRevision, type Proposal, type LearningRef, type Reference, type ReviewKind,
   type ReviewPage, type ReviewStatus, type Rule, type ReviewRequest, type ProposalEdit, type ConsolidationEdit,
 } from "./api";
 import { Attribution } from "./Actors";
-import { LogoMark } from "./Icons";
 import { PreviewText, Prose } from "./Prose";
 import { Badge, Citations, EvidenceCard, RevisionLink, RuleBody } from "./Rule";
+import { BlankState, ErrorNotice } from "./States";
 import { Time } from "./Time";
 import "./styles/reviews.css";
 
@@ -49,24 +49,35 @@ function blankState(history: boolean, empty: boolean): [string, string] {
     : ["Choose a review", "Open a review to compare the rules, check their evidence and decide."];
 }
 
-function compare(decision: Decision): [string, string, string] {
+function compare(decision: Decision, accepted: boolean): [string, string, string] {
   switch (decision.action) {
     case "merge": return ["Receives the merged wording", "Merges into A", "The new revision of A combines both rules and their evidence. It replaces B in recall."];
     case "supersede": return ["Replacement rule", "Rule to replace", "The new revision of A replaces B in recall."];
     case "exception": return ["Exception", "Base rule", "A takes precedence in its narrower scope. B applies elsewhere."];
-    case "retire": return ["Proposed for retirement", decision.retire_targets.length === 2 ? "Proposed for retirement" : "Stays in recall",
-      decision.retire_targets.length === 2 ? "Remove A and B from recall and keep their histories." : "Remove A from recall and keep its history. B stays in recall."];
+    case "retire": {
+      const both = decision.retire_targets.length === 2;
+      if (accepted) return ["Retired", both ? "Retired" : "Kept in recall",
+        both ? "A and B left recall. Both histories are preserved." : "A left recall. Its history is preserved. B stayed in recall."];
+      return ["Proposed for retirement", both ? "Proposed for retirement" : "Stays in recall",
+        both ? "Remove A and B from recall and keep their histories." : "Remove A from recall and keep its history. B stays in recall."];
+    }
     case "conflict": return ["Conflicting rule", "Conflicting rule", "Keep both rules and flag the unresolved disagreement in recall."];
     default: return ["Keep separately", "Keep separately", "Keep A and B as separate rules in recall."];
   }
 }
 
+function orderedCandidates(item: Consolidation) {
+  const candidates = item.sources ?? [];
+  const target = item.decision?.retire_targets[0] ?? item.decision?.target;
+  return target && candidates.length === 2 && revisionKey(candidates[1].target) === revisionKey(target)
+    ? [...candidates].reverse() : candidates;
+}
+
 function Comparison({ item, openRevision }: { item: Consolidation; openRevision: OpenRevision }) {
   const decision = item.decision;
-  if (!decision || item.sources?.length !== 2) return <p className="muted">No comparison is available yet.</p>;
-  const target = decision.retire_targets?.[0] ?? decision.target;
-  const candidates = target && revisionKey(item.sources[1].target) === revisionKey(target) ? [...item.sources].reverse() : item.sources;
-  const [roleA, roleB, effect] = compare(decision);
+  const candidates = orderedCandidates(item);
+  if (!decision || candidates.length !== 2) return <p className="muted">No comparison is available yet.</p>;
+  const [roleA, roleB, effect] = compare(decision, item.review_status === "accepted");
   const fallbackHeading = decision.action === "keep" ? "Recorded result" : resultHeadings.pending;
   const heading = item.review_status ? resultHeadings[item.review_status] : fallbackHeading;
   return <>
@@ -124,12 +135,16 @@ const editableFields = [
 type EditFields = Pick<Rule, (typeof editableFields)[number]["name"]>;
 type Edit = ProposalEdit | ConsolidationEdit;
 
-function Actions({ endpoint, version, rule, patch, onUpdate, onDecided }: {
+function Actions({ endpoint, version, rule, patch, comparison, onUpdate, onDecided }: {
   endpoint: string; version: number; rule: Rule | null; patch: (fields: EditFields, expected_version: number) => Edit;
+  comparison?: Consolidation;
   onUpdate: () => void; onDecided: (accept: boolean) => void;
 }) {
   const [reason, setReason] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [retirementReason, setRetirementReason] = useState("");
+  const [editing, setEditing] = useState<"wording" | "retirement" | null>(null);
+  const retiresBoth = comparison?.decision?.retire_targets.length === 2;
+  const acceptLabel = retiresBoth ? "Accept retirement of both" : "Accept";
   const [busy, setBusy] = useState<"save" | "accept" | "dismiss" | null>(null);
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
@@ -140,7 +155,7 @@ function Actions({ endpoint, version, rule, patch, onUpdate, onDecided }: {
     setError("");
     try {
       await api(path, undefined, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      setEditing(false);
+      setEditing(null);
       setReason("");
       if (action !== "save") onDecided(action === "accept");
       onUpdate();
@@ -155,6 +170,13 @@ function Actions({ endpoint, version, rule, patch, onUpdate, onDecided }: {
   async function save(event: FormEvent<HTMLFormElement>) {
     // Submit the pinned draft in place so a stale version can be reported here.
     event.preventDefault();
+    if (editing === "retirement" && comparison) {
+      const targets = orderedCandidates(comparison).map(({ target }) => target);
+      return submit("save", endpoint, "PUT", {
+        expected_version: version,
+        decision: { action: "retire", retire_targets: targets, reason: retirementReason.trim(), citations: [] },
+      });
+    }
     const form = new FormData(event.currentTarget);
     const guidance = String(form.get("guidance") ?? "").trim();
     const optional = (field: keyof EditFields) => String(form.get(field) ?? "").trim() || null;
@@ -173,24 +195,29 @@ function Actions({ endpoint, version, rule, patch, onUpdate, onDecided }: {
 
   return <section className="panel actions">
     <h3>Review decision</h3>
-    {error && <div className="error" role="alert">
-      <p>{error}</p>
-      {stale && <button onClick={() => { setStale(false); setEditing(false); setError(""); onUpdate(); }}>Reload review</button>}
-    </div>}
-    {editing && rule ? <form className="editor" onSubmit={save}>
-      {editableFields.map(({ name, label }) => <label key={name}>{label}
+    {error && <ErrorNotice message={error} retryLabel="Reload review"
+      onRetry={stale ? () => { setStale(false); setEditing(null); setError(""); onUpdate(); } : undefined} />}
+    {editing ? <form className="editor" onSubmit={save}>
+      {editing === "retirement" ? <>
+        <p>Replace the proposal with a draft to retire A and B. Both stay in recall until you accept the draft. Their evidence and history will be kept.</p>
+        <label>Why retire both?
+          <textarea rows={2} value={retirementReason} onChange={(event) => setRetirementReason(event.target.value)} readOnly={busy !== null} required autoFocus />
+        </label>
+      </> : rule && editableFields.map(({ name, label }) => <label key={name}>{label}
         <textarea name={name} aria-label={label} rows={2} defaultValue={rule[name] ?? ""} required={name === "guidance"} readOnly={busy !== null} />
       </label>)}
       <div className="actions-row">
-        <button className="primary" disabled={stale} aria-disabled={busy === "save"} aria-busy={busy === "save"}>{busy === "save" ? "Saving..." : "Save draft"}</button>
-        <button type="button" disabled={busy !== null} onClick={() => setEditing(false)}>Cancel</button>
+        <button className="primary" disabled={stale || (editing === "retirement" && !retirementReason.trim())} aria-disabled={busy === "save"} aria-busy={busy === "save"}>{busy === "save" ? "Saving..." : "Save draft"}</button>
+        <button type="button" disabled={busy !== null} onClick={() => setEditing(null)}>Cancel</button>
       </div>
     </form> : <div className="editor">
       <label>Review note <textarea rows={2} value={reason} readOnly={busy !== null} onChange={(event) => setReason(event.target.value)} placeholder="Optional reason for this decision" /></label>
       <div className="actions-row">
-        <button className="primary" disabled={stale || busy === "dismiss"} aria-disabled={busy === "accept"} aria-busy={busy === "accept"} onClick={() => decide(true)}>{busy === "accept" ? "Accepting..." : "Accept"}</button>
+        <button className="primary" disabled={stale || busy === "dismiss"} aria-disabled={busy === "accept"} aria-busy={busy === "accept"} onClick={() => decide(true)}>{busy === "accept" ? "Accepting..." : acceptLabel}</button>
         <button disabled={stale || busy === "accept"} aria-disabled={busy === "dismiss"} aria-busy={busy === "dismiss"} onClick={() => decide(false)}>{busy === "dismiss" ? "Dismissing..." : "Dismiss"}</button>
-        {rule && <button className="quiet" disabled={busy !== null || stale} onClick={() => setEditing(true)}>Edit wording</button>}
+        {rule && <button className="quiet" disabled={busy !== null || stale} onClick={() => setEditing("wording")}>Edit wording</button>}
+        {comparison?.sources?.length === 2 && !retiresBoth && <button className="quiet retire-both" disabled={busy !== null || stale}
+          onClick={() => { setRetirementReason(reason); setEditing("retirement"); }}>Retire both</button>}
       </div>
     </div>}
   </section>;
@@ -210,6 +237,12 @@ function DecisionNote({ title, text, learningId, navigate }: { title: string; te
   </section>;
 }
 
+/** The learning a decided review produced, if any. */
+function resultingLearningOf(shown: Shown) {
+  if (shown.kind === "proposal") return shown.item.learning_id;
+  return shown.item.review_status === "accepted" ? shown.item.decision?.target?.learning_id : null;
+}
+
 function decisionNote(shown: Shown, accepted: boolean): [string, string] {
   if (shown.kind === "proposal") {
     return accepted ? ["Proposal accepted", acceptedProposals[shown.item.content.action]] : ["Proposal dismissed", "Nothing was saved to recall."];
@@ -219,8 +252,8 @@ function decisionNote(shown: Shown, accepted: boolean): [string, string] {
   return [...acceptedConsolidations[action]];
 }
 
-function ReviewDetail({ id, kind, openRevision, refresh, version, navigate }: {
-  id: string; kind: ReviewKind; version: number; refresh: () => void; openRevision: OpenRevision; navigate: Navigate;
+function ReviewDetail({ id, kind, history, openRevision, refresh, version, navigate }: {
+  id: string; kind: ReviewKind; history: boolean; version: number; refresh: () => void; openRevision: OpenRevision; navigate: Navigate;
 }) {
   const endpoint = endpointFor(kind, id);
   const proposals = useResource<Proposal>(kind === "proposal" ? endpoint : null, version);
@@ -234,16 +267,20 @@ function ReviewDetail({ id, kind, openRevision, refresh, version, navigate }: {
   const shown = useLastDefined(ready);
   const [decided, setDecided] = useState<{ id: string; accepted: boolean } | null>(null);
   const err = proposals.error ?? consolidations.error;
-  if (err) return <p className="error" role="alert">{err}</p>;
-  if (!shown) return <p className="muted">Loading review…</p>;
+  if (isMissing(proposals.status ?? consolidations.status)) return <BlankState title={history ? "Decision not found" : "Review not found"}
+    actions={<button onClick={() => navigate({ item: null })}>Close</button>}>
+    This link may be out of date, or the item was removed after a newer comparison replaced it.
+  </BlankState>;
+  if (err) return <BlankState problem title="Couldn't load this review"
+    actions={<button onClick={refresh}>Try again</button>}>{err}</BlankState>;
+  if (!shown) return <p className="muted">Loading review...</p>;
 
   const pending = !ready;
   const itemEndpoint = endpointFor(shown.kind, shown.item.id);
   const status = shown.kind === "proposal" ? shown.item.status : shown.item.review_status;
+  const outdated = shown.kind === "consolidation" && status === "pending" && shown.item.inputs_current === false;
   const decision = shown.kind === "consolidation" ? shown.item.decision : null;
-  const resultingLearning = shown.kind === "proposal"
-    ? shown.item.learning_id
-    : shown.item.review_status === "accepted" ? decision?.target?.learning_id : null;
+  const resultingLearning = resultingLearningOf(shown);
   const note = decided?.id === shown.item.id && status !== "pending" ? decisionNote(shown, decided.accepted) : null;
   const onDecided = (accepted: boolean) => setDecided({ id: shown.item.id, accepted });
   const openResult = resultingLearning && !note && <button className="text-button"
@@ -271,7 +308,7 @@ function ReviewDetail({ id, kind, openRevision, refresh, version, navigate }: {
     </>}
     {shown.kind === "consolidation" && <>
       <div className="detail-heading">
-        <Badge value={shown.item.review_status ?? shown.item.status} />
+        <Badge value={outdated ? "outdated" : shown.item.review_status ?? shown.item.status} />
         <h2>{sentenceCase(decision?.action ?? "consolidation")}</h2>
         <div className="metadata">
           <span title={`Prompt version ${shown.item.prompt_version}`}>
@@ -282,8 +319,9 @@ function ReviewDetail({ id, kind, openRevision, refresh, version, navigate }: {
         </div>
         {openResult}
       </div>
+      {outdated && <p className="panel" role="status">A rule changed, was retired, or was replaced. This comparison has left the review queue.</p>}
       <Comparison item={shown.item} openRevision={openRevision} />
-      {shown.item.review_status === "pending" && decision && <Actions endpoint={itemEndpoint} version={shown.item.version}
+      {shown.item.review_status === "pending" && !outdated && decision && <Actions key={shown.item.version} endpoint={itemEndpoint} version={shown.item.version} comparison={shown.item}
         rule={decision.content ?? null}
         patch={(fields, expected_version) => ({ expected_version, decision: { ...decision, content: decision.content ? { ...decision.content, ...fields } : null } })}
         onUpdate={refresh} onDecided={onDecided} />}
@@ -330,8 +368,8 @@ export function Reviews({ history, params, navigate, openRevision, refresh, vers
     <div className="workspace review-workspace">
       <aside className="rail" aria-label={history ? "Consolidation decisions" : "Pending reviews"}
         aria-busy={loading} inert={loading && !!(reviews ?? decisions)}>
-        {error && <p className="error" role="alert">{error}</p>}
-        {!reviews && !decisions && !error && <p className="muted">Loading reviews…</p>}
+        {error && <ErrorNotice message={error} onRetry={refresh} />}
+        {!reviews && !decisions && !error && <p className="muted">Loading reviews...</p>}
         {reviews?.items.length === 0 && <p className="muted empty">{related ? "No reviews waiting for this learning." : "No reviews waiting for a decision."}</p>}
         {decisions?.pairs.length === 0 && <p className="muted empty">No decisions for this outcome.</p>}
         {reviews?.items.map((row) => <button className="result-card" key={row.id} aria-current={selected === row.id ? "true" : undefined}
@@ -349,7 +387,7 @@ export function Reviews({ history, params, navigate, openRevision, refresh, vers
             <PreviewText text={latest.rules[0]} /><PreviewText text={latest.rules[1]} />
             <span className="history-date"><Time value={latest.updated_at} /></span>
           </button>
-          {earlier.length > 0 && <details><summary>{earlier.length} earlier {earlier.length === 1 ? "comparison" : "comparisons"}</summary>
+          {earlier.length > 0 && <details><summary>{pluralize(earlier.length, "earlier comparison")}</summary>
             {earlier.map((row) => <button className="text-button" aria-current={selected === row.id ? "true" : undefined} key={row.id}
               onClick={() => navigate({ item: row.id, kind: "consolidation" })}>
               Revisions {row.inputs.map((input) => input.revision).join(" and ")}, <Time value={row.updated_at} />
@@ -361,12 +399,8 @@ export function Reviews({ history, params, navigate, openRevision, refresh, vers
           {nextHistory != null && <button onClick={() => navigate({ historyOffset: nextHistory, item: null })}>Next</button>}
         </div>}
       </aside>
-      {selected ? <ReviewDetail id={selected} {...{ kind, openRevision, version, refresh, navigate }} /> :
-        <main className="panel blank-state">
-          <LogoMark size={28} />
-          <h2>{blankTitle}</h2>
-          <p>{blankText}</p>
-        </main>}
+      {selected ? <ReviewDetail id={selected} {...{ kind, history, openRevision, version, refresh, navigate }} />
+        : <BlankState title={blankTitle}>{blankText}</BlankState>}
     </div>
   </>;
 }

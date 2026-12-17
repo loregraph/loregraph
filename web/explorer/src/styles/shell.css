@@ -169,10 +169,12 @@
   text-align: center;
   color: var(--text-muted);
 }
+.blank-state-message { display: grid; justify-items: center; gap: var(--space-2); }
 .blank-state svg { margin-bottom: var(--space-2); color: var(--text-faint); }
+.blank-state[data-problem] svg { color: var(--danger); }
 .blank-state h1, .blank-state h2 { font-size: var(--text-lg); }
-.blank-state p { max-width: 34ch; font-size: var(--text-md); line-height: var(--leading-normal); }
-.blank-state .button-link { margin-top: var(--space-3); }
+.blank-state p { max-width: 38ch; font-size: var(--text-md); line-height: var(--leading-normal); overflow-wrap: anywhere; }
+.blank-state .actions-row { justify-content: center; margin-top: var(--space-3); }
 
 /* Explorer and graph fill the viewport on wider screens so their panes scroll independently. */
 @media (min-width: 701px) {

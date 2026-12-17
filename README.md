@@ -29,12 +29,14 @@ Run a personal graph on your laptop with `make up`. For a shared graph, use Terr
 ## How it works
 
 - **Save a decision with its source.** Record an explicit correction directly, or submit an excerpt for a worker to extract a proposed rule.
-- **Recall it where it applies.** Codex and Claude Code can query LoreGraph over MCP using the task, changed files and topics. Each repository has its own Neo4j graph.
-- **Review changes over time.** Reviewers can merge overlapping rules, preserve exceptions and flag conflicts. The graph keeps the evidence and earlier revisions.
+- **Recall it where it applies.** Codex and Claude Code can query LoreGraph over MCP with the task, known files and relevant catalog topics. Paths also select matching modules. LoreGraph can withhold guidance for unrelated edits in a familiar file. Each repository has its own Neo4j graph.
+- **Review changes over time.** Reviewers can merge overlapping rules, preserve exceptions and flag conflicts. If neither rule is worth keeping, [retire both in the review queue](docs/explorer.md#explore-learnings-and-review-changes). Other comparisons involving retired rules leave the queue. The graph keeps the evidence and earlier revisions.
 
 Embeddings run locally. Optional workers turn selected evidence into proposals using the Codex CLI on a developer machine or the OpenAI API in a hosted deployment. Hosted workers default to `gpt-6.2-sol`. [Hosted worker setup](docs/deploy.md#3-enable-openai-workers)
 
 The Python wheel includes the explorer, its third-party license notices and both agent skills. [Install the explorer from a wheel](docs/explorer.md#install-from-a-wheel) · [Connect an agent](docs/agents.md)
+
+Hosted agents connect over MCP by asking you to approve them in the browser (OAuth) or with a personal token. Hosted sign-in, account and error pages use the explorer’s light and dark themes. Disconnect an app or revoke a token from your account page. Give personal tokens names, choose how long they last, and use their masked prefixes and last-used dates to tell them apart. A missing page or a server error shows a page with a way back, not raw JSON. [Set up hosted sign-in](docs/deploy.md)
 
 If a worker fails, it prints an inspection command. The saved job explains what to check before retrying. [Troubleshoot a failed job](docs/review.md#troubleshoot-a-failed-job)
 

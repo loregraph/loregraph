@@ -44,7 +44,7 @@ docker compose exec web loregraph auth invite ana@example.com
 
 The first command builds the application image from this checkout, starts Neo4j, initializes the schema and waits for the web app. Caddy serves the app over HTTPS once it obtains the certificate. The second command invites your first teammate. To check the database connection, run `docker compose exec web loregraph doctor`. If startup or HTTPS fails, run `docker compose ps -a` and `docker compose logs --tail=80 web neo4j proxy`.
 
-Open `https://loregraph.example.com/auth` through the proxy. Sign in as an invited user and create a personal token. The account page shows the MCP URL. Connect your agent and try an authenticated recall. [Hosted client setup](hosting.md#connect-an-agent-to-a-hosted-project)
+Open `https://loregraph.example.com/auth` through the proxy and sign in as an invited user. The account page shows the MCP URL. Agents that support OAuth open the browser to ask for approval when they connect; for other agents, create a personal token, which is shown once. The account and sign-in pages follow the browser’s light or dark appearance, including when the explorer bundle is unavailable. Connect your agent and try an authenticated recall. [Hosted client setup](hosting.md#connect-an-agent-to-a-hosted-project)
 
 ## 3. Enable OpenAI workers
 
@@ -67,7 +67,7 @@ docker compose ps extraction consolidation
 docker compose logs --tail=30 extraction consolidation
 ```
 
-Only the two workers receive the key. They call the OpenAI Responses API with selected repository evidence and request structured JSON with response storage disabled. API usage is billed to the configured OpenAI project. Teammates connect to LoreGraph over MCP with their personal LoreGraph tokens. The host and workers can run without a Codex installation or login.
+Only the two workers receive the key. They call the OpenAI Responses API with selected repository evidence and request structured JSON with response storage disabled. API usage is billed to the configured OpenAI project. Teammates connect to LoreGraph over MCP with OAuth or their personal LoreGraph tokens. The host and workers can run without a Codex installation or login.
 
 Submit an excerpt through MCP with `propose`, then use `job_inspect` and `proposal_list` to see the result. The consolidation worker scans accepted rules and queues suggested changes for review. After changing the model, key, or schedule, run `docker compose up -d extraction consolidation` to apply the settings. [Worker behavior and retries](review.md)
 

@@ -148,7 +148,7 @@ def create_server(
             Field(description="Task text, files, or topics to find guidance for."),
         ],
     ) -> str:
-        """Retrieve bounded guidance using task text, repository-relative files, or catalog topics. With files or text, topics help rank guidance. Topic-only results need a scope check before applying them."""
+        """Describe the task and include known repository-relative files. Paths also select matching modules. Add relevant catalog topics as ranking hints. Use files alone to browse scoped guidance, or topics alone to browse a subject across scopes."""
         result = await _call(graph.recall(request))
         return result.context_json()
 

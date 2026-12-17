@@ -467,8 +467,7 @@ class RecallInput(BaseModel):
 
     files: Paths = Field(
         default=(),
-        description="Repository-relative files you are working on. Scope is checked "
-        "only for these files.",
+        description="Known repository-relative files. Their paths also select matching modules.",
     )
     query: Text | None = Field(
         default=None,
@@ -610,6 +609,4 @@ class RecallResult(BaseModel):
 
     def context_json(self) -> str:
         # Only matched assessments belong in task context. Inspection retains all.
-        return self.model_dump_json(
-            indent=2, exclude={"learnings": {"__all__": {"annotations"}}}
-        )
+        return self.model_dump_json(exclude={"learnings": {"__all__": {"annotations"}}})

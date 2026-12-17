@@ -9,7 +9,7 @@ With Python 3.13 or later and a LoreGraph wheel, install the `web` extra in a vi
 ```sh
 uv venv --python 3.13
 . .venv/bin/activate
-uv pip install '/path/to/loregraph-0.2.1-py3-none-any.whl[web]'
+uv pip install '/path/to/loregraph-0.2.0-py3-none-any.whl[web]'
 loregraph explorer --env-file /path/to/project-memory.env
 ```
 
@@ -74,6 +74,16 @@ outside the checkout.
   reload and review the updated wording. After you decide, a note above the
   decision says what changed and links to the resulting learning, if any.
 
+  If neither rule gives reusable advice, choose **Retire both**, explain why
+  and select **Save draft**. Check that A and B both say **Proposed for retirement**.
+  Select **Accept retirement of both** to remove them from recall together.
+  If the worker already proposed retiring both, you can go straight to that
+  step. The graph keeps the evidence and history of both rules.
+
+  When a rule is retired, revised or replaced, other comparisons involving
+  that revision leave the queue. An old link still opens the comparison
+  for inspection. Refresh the queue to see decisions made in another tab.
+
   ![Review queue: the receipt and shipping rules side by side, the proposed merged rule with both review quotes, and the Accept and Dismiss buttons](images/review-a-proposed-merge.png)
 
 - **History** separates automatic keeps, accepted changes, and dismissed
@@ -83,6 +93,13 @@ outside the checkout.
   ![History: a dismissed proposal to merge the receipt and delivery-key rules, with the reviewer's note explaining why both rules stay](images/consolidation-history.png)
 
 Workers populate the queue separately. Refresh to load their latest work.
+
+If a link points to a screen, learning, revision or review that doesn't exist,
+the explorer says so and offers a way back. When a request fails, the last
+results stay on screen with the error and a **Try again** button. If a screen
+stops working, the masthead stays usable and **Reload page** restores it.
+Browsers that open a missing address get a styled 404 page. API paths under
+`/api/` and `/mcp` still answer with JSON errors.
 If you change a Python API model, regenerate the frontend types with
 `npm --prefix web/explorer run types:generate` before rebuilding.
 

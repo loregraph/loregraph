@@ -229,3 +229,7 @@ __marimo__/
 *.tfvars.json
 host.env
 .host.env.*
+
+
+# MacOS
+*.DS_Store
