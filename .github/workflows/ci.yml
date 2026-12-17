@@ -50,6 +50,9 @@ jobs:
           assets = re.findall(r'(?:src|href)="\./(assets/[^"]+)"', (dist / "index.html").read_text())
           assert {".js", ".css", ".svg"} <= {Path(asset).suffix for asset in assets}
           assert all((dist / asset).is_file() for asset in assets)
+          notices = (dist / "assets" / "third-party-licenses.md").read_text()
+          for copyright_holder in ("Meta Platforms", "Mike Bostock", "Pomax", "Vasco Asturiano"):
+              assert copyright_holder in notices
           PY
 
   team-deployment:

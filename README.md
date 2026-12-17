@@ -34,7 +34,7 @@ Run a personal graph on your laptop with `make up`. For a shared graph, use Terr
 
 Embeddings run locally. Optional workers turn selected evidence into proposals using the Codex CLI on a developer machine or the OpenAI API in a hosted deployment. Hosted workers default to `gpt-6.2-sol`. [Hosted worker setup](docs/deploy.md#3-enable-openai-workers)
 
-The Python wheel includes the explorer and both agent skills. [Install the explorer from a wheel](docs/explorer.md#install-from-a-wheel) · [Connect an agent](docs/agents.md)
+The Python wheel includes the explorer, its third-party license notices and both agent skills. [Install the explorer from a wheel](docs/explorer.md#install-from-a-wheel) · [Connect an agent](docs/agents.md)
 
 If a worker fails, it prints an inspection command. The saved job explains what to check before retrying. [Troubleshoot a failed job](docs/review.md#troubleshoot-a-failed-job)
 

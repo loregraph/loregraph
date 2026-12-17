@@ -17,5 +17,8 @@
 !web/explorer/package*.json
 !web/explorer/tsconfig.json
 !web/explorer/index.html
+!web/explorer/vite.config.mjs
+!web/explorer/licenses/
+!web/explorer/licenses/*.txt
 !web/explorer/src/
 !web/explorer/src/**

@@ -41,6 +41,11 @@ keep one-off validation scripts outside the repository.
 
 From a checkout with uv and Node.js 22.12 or later, run `uv build`. It writes a source archive and a wheel to `dist/`. The wheel build installs the locked frontend dependencies and compiles the explorer in a temporary directory. Docker uses the explorer from its Node build stage. Editable Python installs can use `make explorer` to build and serve the checkout’s frontend.
 
+The explorer build writes `assets/third-party-licenses.md` into the files
+shipped by both the Python wheel and the Docker image. When an npm package
+omits its license text, keep the upstream notice in `web/explorer/licenses/`
+under the package name and version. The build uses that copy for the notice.
+
 To check a wheel as a user would, install it in a new environment outside the checkout, start the explorer against an initialized graph, and run `loregraph skills-path` to find both skills. [Wheel installation](explorer.md#install-from-a-wheel)
 
 ## Set up a new GitHub repository

@@ -39,6 +39,8 @@ class ExplorerBuildHook(BuildHookInterface):
 
         if not (dist / "index.html").is_file() or not (dist / "assets").is_dir():
             raise ValueError(f"Missing compiled explorer at {dist}.")
+        if not (dist / "assets" / "third-party-licenses.md").is_file():
+            raise ValueError(f"Missing explorer third-party license notices at {dist}.")
         build_data["force_include"][str(dist)] = "loregraph/_assets/explorer"
 
     def finalize(
