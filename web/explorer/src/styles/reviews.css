@@ -76,6 +76,8 @@
 
 .actions > .section-heading { margin-bottom: var(--space-1); }
 .actions .editor .actions-row { margin-top: var(--space-1); }
+.actions .retire-both { color: var(--danger); }
+.actions .retire-both:hover:not(:disabled) { background: var(--danger-soft); }
 
 @media (min-width: 701px) {
   .review-workspace > .rail {

@@ -130,8 +130,10 @@ events reveal paths. Patch headers identify added, updated, deleted, and moved
 files relative to the event's working directory. A move checks both paths.
 Hooks return matched warnings and omission counts even when a full learning
 cannot fit within the 4,000-character budget. Path
-discovery is limited to recognizable paths in event inputs; the agent skill
-handles further recall as the task becomes clearer. Git identity checks allow
+discovery uses recognizable paths in event inputs. The prompt hook sends the
+task and any paths it finds. Later file events send paths alone. An agent
+can recall again with the task, newly identified paths and relevant catalog
+topics. LoreGraph resolves module membership from those paths. Git identity checks allow
 worktrees of the configured repository and exclude unrelated repositories.
 Hook errors leave coding unblocked. Oversized prompts are skipped with a message.
 

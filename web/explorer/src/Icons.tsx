@@ -22,3 +22,11 @@ export function FilterIcon({ size = 14 }: IconProps) {
     <path d="M2 4h12M4.5 8h7M7 12h2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
   </svg>;
 }
+
+export function AlertIcon({ size = 28 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="12" r="9.25" stroke="currentColor" strokeWidth="1.5" />
+    <path d="M12 7.5v5.25" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    <circle cx="12" cy="16.25" r="1.1" fill="currentColor" />
+  </svg>;
+}

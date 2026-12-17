@@ -8,6 +8,7 @@ import { CypherEditor } from "./CypherEditor";
 import { GraphCanvas, nodeKey, nodeTypes } from "./GraphCanvas";
 import { PreviewText, Prose } from "./Prose";
 import { Badge } from "./Rule";
+import { BlankState } from "./States";
 import { TopicLinks } from "./TopicLinks";
 import "./styles/graph.css";
 
@@ -107,7 +108,7 @@ function Network({ network, canvasKey, params, navigate, openGraph, openRevision
       <div className="graph-map">
         <GraphCanvas key={canvasKey} network={network} selected={selectedKey} {...{ visibleNodes, visibleRelationships, selectNode, clearSelection }} />
         <p className="muted graph-count" aria-live="polite">
-          {visibleNodes.size} of {network.nodes.length} nodes · {edges.length} of {network.relationships.length} relationships
+          {visibleNodes.size} of {network.nodes.length} nodes, {edges.length} of {network.relationships.length} relationships
         </p>
       </div>
       <aside className="graph-sidebar" aria-label="Graph filters and selection">
@@ -182,13 +183,24 @@ function Network({ network, canvasKey, params, navigate, openGraph, openRevision
   </>;
 }
 
-export function GraphView({ params, navigate, openGraph, openRevision, openTopic, version, allowCypher }: {
+function EmptyGraph({ queried, busy, showFullGraph }: { queried: boolean; busy: boolean; showFullGraph: () => void }) {
+  if (queried) return <BlankState as="div" title="Nothing to draw"
+    actions={<button disabled={busy} onClick={showFullGraph}>Show full graph</button>}>
+    The query ran, but it returned no nodes, relationships, or paths.
+  </BlankState>;
+  return <BlankState as="div" title="No graph yet">
+    The graph fills in as agents save learnings with their evidence, files, modules, and topics.
+  </BlankState>;
+}
+
+export function GraphView({ params, navigate, openGraph, openRevision, openTopic, version, refresh, allowCypher }: {
   params: URLSearchParams;
   navigate: Navigate;
   openGraph: OpenGraph;
   openRevision: OpenRevision;
   openTopic: OpenTopic;
   version: number;
+  refresh: () => void;
   allowCypher: boolean;
 }) {
   const { data, error } = useResource<GraphNetwork>("/graph/network", version);
@@ -213,10 +225,11 @@ export function GraphView({ params, navigate, openGraph, openRevision, openTopic
     {allowCypher && <div id="cypher-query" hidden={!showCypher}>
       <CypherEditor busy={runningCypher} setBusy={setRunningCypher} onResult={changeScene} />
     </div>}
-    {error && !network && <p className="error" role="alert">{error}</p>}
-    {!network && !error && <p className="muted">Loading graph…</p>}
+    {error && !network && <BlankState as="div" problem title="Couldn't load the graph"
+      actions={<button onClick={refresh}>Try again</button>}>{error}</BlankState>}
+    {!network && !error && <p className="muted">Loading graph...</p>}
     {network && (network.nodes.length
       ? <Network network={network} canvasKey={scene.id} {...{ params, navigate, openGraph, openRevision, openTopic, version }} />
-      : <p className="panel muted">{scene.result ? "The query returned no nodes the explorer can draw." : "This repository has no graph nodes yet."}</p>)}
+      : <EmptyGraph queried={scene.result !== null} busy={runningCypher} showFullGraph={() => changeScene(null)} />)}
   </main>;
 }

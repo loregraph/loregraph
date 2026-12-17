@@ -371,6 +371,7 @@ def test_stale_consolidation_cannot_rewrite_inputs(store: LearningStore, run) ->
 def test_conflict_surfaces_both_claims_and_expires_on_revision(
     store: LearningStore,
     run,
+    monkeypatch,
 ) -> None:
     async def scenario():
         first, second = await pair(store)
@@ -395,6 +396,14 @@ def test_conflict_surfaces_both_claims_and_expires_on_revision(
             second.id,
         }
         assert len(result.conflicts[0].guidance) == 2
+        monkeypatch.setattr(
+            store.embedder, "query", lambda text: [0.0, 1.0] + [0.0] * 382
+        )
+        unrelated = await store.recall(
+            RecallInput(files=("app/worker.py",), query="Correct the copyright notice.")
+        )
+        assert unrelated.learnings == []
+        assert unrelated.conflicts == result.conflicts
         await store.revise(
             first.id,
             ReviseInput(

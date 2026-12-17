@@ -11,10 +11,16 @@ names may have a server prefix.
 
 ## Before coding
 
-Call `recall` with `request.query` describing the task and `request.files` for
-known paths. Start with a small context budget (for example `max_chars: 4000`).
-Recall again if newly discovered files change the scope. Do not dump every
-learning into context.
+Call `recall` with `request.query` describing the task. Include the
+repository-relative paths already identified in `request.files`. LoreGraph
+matches their module patterns automatically. If the task clearly concerns a
+subject in the catalog, include its exact name in `request.topic_names`.
+The tool schema and `topics()` list the available names. Start with a small
+context budget, such as `max_chars: 4000`.
+
+If only a module is known, mention it in the task text. Use `modules()` to
+inspect its patterns and recall again when you identify the working files.
+To browse guidance scoped to a file, pass its path alone.
 
 Read each result's scope and per-file matches. `scope_checked: false` means the
 search found possible guidance without knowing the files: establish the scope

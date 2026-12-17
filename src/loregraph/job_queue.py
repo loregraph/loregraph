@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator, Awaitable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, LiteralString, Protocol
 from uuid import UUID
 
 from neo4j import AsyncManagedTransaction
@@ -35,6 +35,9 @@ QUEUE_NAMES: dict[QueueLabel, str] = {
     "ExtractionJob": "Extraction job",
     "Consolidation": "Consolidation",
 }
+
+# A comparison only applies while both pinned revisions are still in recall.
+CURRENT_PAIR: LiteralString = "COUNT { (j)-[:COMPARES]->(:SearchableRevision) } = 2"
 
 
 class LeasedJob(Protocol):
@@ -72,11 +75,12 @@ async def next_job(database: Database, label: QueueLabel) -> UUID | None:
                     now=now,
                 )
             ).consume()
+        current = f"AND {CURRENT_PAIR} " if label == "Consolidation" else ""
         result = await tx.run(
             f"MATCH (j:{label}) WHERE j.attempts < $max AND (j.status = $pending OR "
             "(j.status = $processing AND j.lease_until <= $now) OR "
             "(j.status = $failed AND j.updated_at <= $retry)) "
-            "RETURN j.id AS id ORDER BY j.created_at, j.id LIMIT 1",
+            f"{current}RETURN j.id AS id ORDER BY j.created_at, j.id LIMIT 1",
             pending=JobStatus.PENDING.value,
             processing=JobStatus.PROCESSING.value,
             failed=JobStatus.FAILED.value,

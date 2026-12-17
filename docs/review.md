@@ -239,6 +239,17 @@ retirement and explain why. In the inbox, review the inputs marked **Proposed
 for retirement**. Acceptance removes only those inputs from recall. Dismissal
 leaves them active. The worker never retires guidance automatically.
 
+If you would retire both inputs and the worker suggested another action,
+choose **Retire both** in the review queue. Enter a reason and save the draft.
+Check both marked inputs before selecting **Accept retirement of both**.
+If either revision is out of date, the review leaves both rules unchanged.
+
+Until you accept a retirement, both inputs remain eligible for other comparisons.
+After a retirement, revision or replacement, the worker skips queued pairs
+involving the old revision. The explorer and `consolidation list --status pending`
+also exclude those pairs, even if a comparison finished after the change.
+Use `consolidation inspect ID` to see the saved comparison and its evidence.
+
 A retirement decision supplies `action`, `reason`, and `retire_targets` with
 the exact learning ID and revision of each input to retire. The review uses
 the citations already attached to those revisions. Keep and conflict contain

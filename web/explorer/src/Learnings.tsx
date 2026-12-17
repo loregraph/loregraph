@@ -1,16 +1,27 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  graphPath, useLastDefined, useResource, type Actor, type GraphPage, type Learning, type LearningPage, type LearningRef, type Module,
+  graphPath, isMissing, pluralize, useLastDefined, useResource, type Actor, type GraphPage, type Learning, type LearningPage, type LearningRef, type Module,
   type Navigate, type OpenGraph, type OpenRevision, type OpenTopic, type Rule, type Topic,
 } from "./api";
 import { Attribution } from "./Actors";
-import { FilterIcon, LogoMark, SearchIcon } from "./Icons";
+import { FilterIcon, SearchIcon } from "./Icons";
 import { LearningTopics } from "./LearningTopics";
 import { PreviewText, Prose } from "./Prose";
 import { Badge, Citations, EntityList, RiskBadge, RuleBody, ScopeAssessments, scopeEntities, scopeTagLabels } from "./Rule";
+import { BlankState, ErrorNotice } from "./States";
 import "./styles/learnings.css";
 
 export const learningFilters = ["q", "file", "module", "risk", "tag", "status", "repository", "creator", "topic", "offset"] as const;
+export const clearedFilters = Object.fromEntries(learningFilters.map((field) => [field, null]));
+
+/** Counts the URL filters that narrow the list beyond active learnings. Paging never counts. */
+function countActiveFilters(params: URLSearchParams, { includeSearch }: { includeSearch: boolean }) {
+  return learningFilters.filter((field) => {
+    if (field === "offset" || (field === "q" && !includeSearch)) return false;
+    const value = params.get(field);
+    return field === "status" ? !!value && value !== "active" : !!value;
+  }).length;
+}
 
 function FilterBar({ params, navigate, modules, actors, topics }: {
   params: URLSearchParams; navigate: Navigate; modules?: Module[]; actors: Actor[]; topics: Topic[];
@@ -21,9 +32,7 @@ function FilterBar({ params, navigate, modules, actors, topics }: {
   const unnamedCreator = selectedCreator && selectedCreator !== "unknown" && !actors.some(({ id }) => id === selectedCreator);
   const [status, setStatus] = useState(params.get("status") ?? "active");
   const searchDisabled = status === "retired" || status === "superseded";
-  const activeFilters = learningFilters.filter((field) =>
-    field !== "q" && field !== "offset" && (field === "status" ? params.get(field) && params.get(field) !== "active" : params.get(field))
-  ).length;
+  const activeFilters = countActiveFilters(params, { includeSearch: false });
   const [showFilters, setShowFilters] = useState(activeFilters > 0);
   function submit(event: FormEvent<HTMLFormElement>) {
     // Apply filters through the URL so the current learning stays selected.
@@ -39,13 +48,13 @@ function FilterBar({ params, navigate, modules, actors, topics }: {
   }
   return <form className="filters" aria-label="Filter learnings" onSubmit={submit} onReset={() => {
     setStatus("active");
-    navigate(Object.fromEntries(learningFilters.map((field) => [field, null])));
+    navigate(clearedFilters);
   }}>
     <div className="filter-search">
       <label className="search">
         <SearchIcon />
         <span className="visually-hidden">Search active guidance</span>
-        <input name="q" type="search" maxLength={200} placeholder={searchDisabled ? "Search is available for active learnings" : "Search active guidance…"} disabled={searchDisabled} defaultValue={params.get("q") ?? ""} />
+        <input name="q" type="search" maxLength={200} placeholder={searchDisabled ? "Search is available for active learnings" : "Search active guidance..."} disabled={searchDisabled} defaultValue={params.get("q") ?? ""} />
       </label>
       <button type="button" className="toggle-button" aria-expanded={showFilters} aria-controls="learning-filters"
         onClick={() => setShowFilters((open) => !open)}>
@@ -182,13 +191,19 @@ function LearningDetail({ identifier, pin, version, openGraph, openRevision, ope
       panel.current.scrollIntoView({ block: "start" });
     }
   }, [shown?.learning.id, shown?.pin]);
-  if (result.error) return <p className="error" role="alert">{result.error}</p>;
-  if (!shown) return <main className="learning-detail" aria-label="Learning detail"><p className="muted">Loading learning…</p></main>;
+  if (isMissing(result.status)) return <BlankState title="Learning not found"
+    actions={<button onClick={() => navigate({ learning: null, revision: null })}>Close</button>}>
+    This link may be out of date, or the learning ID is mistyped.
+  </BlankState>;
+  if (result.error) return <BlankState problem title="Couldn't load this learning"
+    actions={<button onClick={refresh}>Try again</button>}>{result.error}</BlankState>;
+  if (!shown) return <main className="learning-detail" aria-label="Learning detail"><p className="muted">Loading learning...</p></main>;
   const { learning } = shown;
   const revision = learning.revisions.find(({ number }) => number === (shown.pin ? Number(shown.pin) : learning.current_revision));
-  if (!revision) return <div className="panel error" role="alert">This revision was not found.{" "}
-    <button onClick={() => openRevision({ learning_id: learning.id, revision: learning.current_revision })}>Open current revision</button>
-  </div>;
+  if (!revision) return <BlankState title="Revision not found" actions={<button className="primary"
+    onClick={() => openRevision({ learning_id: learning.id, revision: learning.current_revision })}>Open current revision</button>}>
+    This learning has {pluralize(learning.revisions.length, "revision")}.
+  </BlankState>;
   const learningRef = { learning_id: learning.id, revision: revision.number };
   const older = revision.number !== learning.current_revision;
   const status = older ? "historical" : learning.status === "active" && learning.superseded_by.length ? "superseded" : learning.status;
@@ -211,7 +226,7 @@ function LearningDetail({ identifier, pin, version, openGraph, openRevision, ope
               openRevision({ ...learningRef, revision: Number(event.target.value) });
               setCopied(undefined);
             }}>
-              {[...learning.revisions].reverse().map(({ number }) => <option key={number} value={number}>Revision {number}{number === learning.current_revision ? " · Current" : ""}</option>)}
+              {[...learning.revisions].reverse().map(({ number }) => <option key={number} value={number}>Revision {number}{number === learning.current_revision ? " (current)" : ""}</option>)}
             </select>
           </label>
           <button className="quiet" onClick={async () => {
@@ -241,7 +256,7 @@ function LearningDetail({ identifier, pin, version, openGraph, openRevision, ope
     <section className="detail-section" aria-labelledby="evidence-title">
       <div className="section-heading">
         <h3 id="evidence-title">Source evidence</h3>
-        <span className="muted">{revision.citations.length} {revision.citations.length === 1 ? "citation" : "citations"}</span>
+        <span className="muted">{pluralize(revision.citations.length, "citation")}</span>
       </div>
       <Citations citations={revision.citations} />
     </section>
@@ -249,6 +264,20 @@ function LearningDetail({ identifier, pin, version, openGraph, openRevision, ope
       <button className="text-button" onClick={() => navigate({ view: "review", related: learning.id, item: null, reviewOffset: null })}>Find reviews for this learning</button>
     </div>
   </main>;
+}
+
+function NoLearningOpen({ empty, filtered, navigate }: { empty: boolean; filtered: boolean; navigate: Navigate }) {
+  if (empty && filtered) return <BlankState title="No matching learnings"
+    actions={<button onClick={() => navigate(clearedFilters)}>Clear search and filters</button>}>
+    Try other words, or clear the search and filters to see every active learning.
+  </BlankState>;
+  if (empty) return <BlankState title="No active learnings yet"
+    actions={<button onClick={() => navigate({ view: "review" })}>Open review queue</button>}>
+    Learnings appear here once an agent saves one or a reviewer accepts a proposal.
+  </BlankState>;
+  return <BlankState title="Choose a learning">
+    Open a learning to read its guidance and see how it connects to the repository.
+  </BlankState>;
 }
 
 export function Explorer({ params, navigate, openGraph, openRevision, openTopic, version, modules, actors, topics, refresh }: {
@@ -269,19 +298,21 @@ export function Explorer({ params, navigate, openGraph, openRevision, openTopic,
   const offset = Math.max(0, Number(params.get("offset")) || 0);
   const showStatus = query.get("status") === "all";
   const nextOffset = page?.next_offset;
+  const filtered = countActiveFilters(params, { includeSearch: true }) > 0;
+  const empty = page?.items.length === 0 && offset === 0;
   return <div className="explorer-screen">
     <div className="screen-title"><h1>Learnings</h1></div>
     <FilterBar key={formKey} {...{ params, navigate, modules, actors, topics }} />
     <div className="workspace learning-workspace">
       <aside className="rail learning-rail" aria-label="Matching learnings" tabIndex={0} aria-busy={pending} inert={pending && !!page}>
-        {result.error && <p className="error" role="alert">{result.error}</p>}
-        {!result.error && !page && <p className="muted">Finding learnings…</p>}
+        {result.error && <ErrorNotice message={result.error} onRetry={refresh} />}
+        {!result.error && !page && <p className="muted">Finding learnings...</p>}
         {!result.error && page && <>
           <div className="rail-heading">
             <h2>Results</h2>
             <span className="muted">{page.items.length > 0 && `${offset + 1}–${offset + page.items.length}`}</span>
           </div>
-          {page.items.length === 0 && <p className="empty muted">No learnings match these filters.</p>}
+          {page.items.length === 0 && <p className="empty muted">{filtered ? "No matching learnings." : "No active learnings yet."}</p>}
           {page.items.map((item) => <button className="result-card" key={item.id}
             aria-current={identifier === item.id ? "true" : undefined}
             onClick={() => openRevision({ learning_id: item.id, revision: item.revision })}>
@@ -302,12 +333,8 @@ export function Explorer({ params, navigate, openGraph, openRevision, openTopic,
           </div>}
         </>}
       </aside>
-      {identifier ? <LearningDetail {...{ identifier, version, openGraph, openRevision, openTopic, navigate, topics, refresh }} pin={params.get("revision")} /> :
-        <main className="panel blank-state">
-          <LogoMark size={28} />
-          <h2>Choose a learning</h2>
-          <p>Open a learning to read its guidance and see how it connects to the repository.</p>
-        </main>}
+      {identifier ? <LearningDetail {...{ identifier, version, openGraph, openRevision, openTopic, navigate, topics, refresh }} pin={params.get("revision")} />
+        : <NoLearningOpen {...{ empty, filtered, navigate }} />}
     </div>
   </div>;
 }

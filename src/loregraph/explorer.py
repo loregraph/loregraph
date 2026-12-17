@@ -84,12 +84,14 @@ async def _pending(
                     RETURN p.id AS id, $proposal AS kind, p.payload AS content,
                            p.created_at AS created, null AS fallback
                     UNION ALL
-                    MATCH (c:Consolidation {review_status: $pending})-[:COMPARES]->(r:LearningRevision)
+                    MATCH (c:Consolidation {review_status: $pending})-[:COMPARES]->(r:SearchableRevision)
                     WHERE $learning_id IS NULL OR EXISTS {
                         (c)-[:COMPARES]->(:LearningRevision)<-[:HAS_REVISION]-(:Learning {id: $learning_id})
                     }
+                    WITH c, min(r.guidance) AS fallback, count(r) AS current_inputs
+                    WHERE current_inputs = 2
                     RETURN c.id AS id, $consolidation AS kind, c.decision AS content,
-                           c.created_at AS created, min(r.guidance) AS fallback
+                           c.created_at AS created, fallback
                 }
                 RETURN id, kind, content, fallback ORDER BY created, id
                 SKIP $offset LIMIT $limit

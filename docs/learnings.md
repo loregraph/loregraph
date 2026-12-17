@@ -106,15 +106,24 @@ Task-text recall combines Neo4j full-text search, local semantic embeddings, and
 graph matches when files are known. `--explain` adds channel ranks and scores.
 Equal scores within a channel receive equal ranks. Graph ranking favors exact
 file scopes, then modules with longer literal path prefixes, then repository scope.
-The default limit is eight learnings and 6,000 characters for the complete JSON
-response. Results include omission counts instead of cutting guidance mid-text.
+The default limit is eight learnings and 6,000 characters for the complete,
+compact JSON response. The budget counts the same text the agent receives.
+Each learning either fits in full or counts toward `omitted`.
 
 With file context, scope and explicit exceptions determine eligible candidates
-before ranking. Keyword results are limited after filtering to eligible rules.
-Semantic search scores those rules directly, so unrelated files cannot use up
-the result limit. The agent must still check each rule's `applicability` condition
-and `limitation`. Without files, `scope_checked` is false: results are leads to inspect,
-and similarity does not resolve conflicting or differently scoped instructions.
+before ranking. A path selects exact-file rules and the modules whose configured
+patterns match it. Include the task text to narrow the response. For each file,
+LoreGraph looks for a strong semantic match to the task, the literal query
+phrase or a code identifier quoted in backticks. A semantic match to an
+overridden rule can surface the file's exception. Once the task matches a file,
+the ranking can also return complementary rules for it. A topic hint helps
+order the results. For a broad inventory, supply just the paths.
+
+On an unrelated edit, `learnings` can be empty and `omitted` zero. Matching
+scope assessments, reviewed conflicts and explanations of explicit overrides
+have their own fields and share the character budget. Check each rule's
+`applicability` and `limitation` before using it. Without files,
+`scope_checked` is false and the agent must establish scope itself.
 
 ### Exceptions and replacements
 

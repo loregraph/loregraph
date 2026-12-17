@@ -8,8 +8,9 @@ import { createRoot } from "react-dom/client";
 import { useResource, type Actor, type Module, type Navigate, type OpenGraph, type OpenRevision, type OpenTopic, type Topic } from "./api";
 import { ActorsContext } from "./Actors";
 import { LogoMark } from "./Icons";
-import { Explorer, learningFilters } from "./Learnings";
+import { clearedFilters, Explorer } from "./Learnings";
 import { Reviews } from "./Reviews";
+import { BlankState, ErrorBoundary } from "./States";
 
 const GraphView = lazy(() => import("./Graph").then(({ GraphView }) => ({ default: GraphView })));
 
@@ -21,6 +22,12 @@ const pages = [
 ] as const;
 
 type NavigationChanges = Parameters<Navigate>[0];
+
+function screenNameFor(signedOut: boolean, unknownView: boolean, view: string) {
+  if (signedOut) return "Sign in";
+  if (unknownView) return "Page not found";
+  return pages.find(({ value }) => value === view)?.label;
+}
 
 function navigationPath(changes: NavigationChanges) {
   const url = new URL(window.location.href);
@@ -58,7 +65,9 @@ function App() {
     return () => window.removeEventListener("popstate", update);
   }, []);
   const params = new URLSearchParams(location);
-  const view = pages.find(({ value }) => value === params.get("view"))?.value ?? "explorer";
+  const requestedView = params.get("view");
+  const view = pages.find(({ value }) => value === requestedView)?.value ?? "explorer";
+  const unknownView = requestedView !== null && !pages.some(({ value }) => value === requestedView);
   const navigate = useCallback<Navigate>((changes, replace = false) => {
     const next = navigationPath(changes);
     if (next === window.location.pathname + window.location.search + window.location.hash) return;
@@ -74,7 +83,7 @@ function App() {
     nodeRevision: focus.kind === "revision" ? focus.revision : null,
   }), [navigate]);
   const openTopic = useCallback<OpenTopic>((topic) => navigate({
-    ...Object.fromEntries(learningFilters.map((field) => [field, null])),
+    ...clearedFilters,
     view: null, topic, status: "all", learning: null, revision: null, related: null,
     node: null, nodeId: null, nodeRevision: null,
   }), [navigate]);
@@ -85,24 +94,26 @@ function App() {
   const topics = useResource<Topic[]>("/topics", version);
 
   const signedOut = me.status === 401 || connection.status === 401;
-  const screenName = signedOut ? "Sign in" : pages.find(({ value }) => value === view)?.label;
+  const screenName = screenNameFor(signedOut, unknownView, view);
   useEffect(() => {
-    document.title = screenName ? `${screenName} · LoreGraph` : "LoreGraph";
+    document.title = screenName ? `${screenName} - LoreGraph` : "LoreGraph";
   }, [screenName]);
 
   let page: ReactNode;
   if (signedOut) {
-    page = <main className="panel blank-state">
-      <LogoMark size={32} />
-      <h1>Sign in to LoreGraph</h1>
-      <p>Sign in to browse this repository's learnings and review proposed changes.</p>
-      <a className="button-link" href="auth">Sign in</a>
-    </main>;
+    page = <BlankState level={1} title="Sign in to LoreGraph" actions={<a className="button-link" href="auth/login">Sign in</a>}>
+      Use the work account you were invited with to browse this repository's learnings and review proposed changes.
+    </BlankState>;
+  } else if (unknownView) {
+    page = <BlankState level={1} title="Page not found"
+      actions={<button className="primary" onClick={() => navigate({ view: null })}>Go to learnings</button>}>
+      This link doesn't match a LoreGraph screen. It may be mistyped or out of date.
+    </BlankState>;
   } else if (view === "review" || view === "history") {
     page = <Reviews history={view === "history"} {...{ params, navigate, openRevision, refresh, version }} />;
   } else if (view === "graph") {
-    page = <Suspense fallback={<p className="muted">Loading graph…</p>}>
-      <GraphView {...{ params, navigate, openGraph, openRevision, openTopic, version }}
+    page = <Suspense fallback={<p className="muted">Loading graph...</p>}>
+      <GraphView {...{ params, navigate, openGraph, openRevision, openTopic, version, refresh }}
         allowCypher={me.data === null || me.data?.kind === "local"} />
     </Suspense>;
   } else {
@@ -115,7 +126,7 @@ function App() {
       <div className="masthead-inner">
         <MastheadLink className="brand" changes={{ view: null }} navigate={navigate}><LogoMark />LoreGraph</MastheadLink>
         <nav aria-label="Main navigation">
-          {pages.map(({ value, label }) => <MastheadLink key={value} navigate={navigate} current={view === value} changes={{
+          {pages.map(({ value, label }) => <MastheadLink key={value} navigate={navigate} current={!unknownView && view === value} changes={{
             view: value === "explorer" ? null : value,
             item: null, related: null, reviewOffset: null,
             ...(value === "graph" ? { node: null, nodeId: null, nodeRevision: null } : {}),
@@ -124,7 +135,7 @@ function App() {
         </nav>
       </div>
     </header>
-    <div className="page">{page}</div>
+    <div className="page"><ErrorBoundary key={unknownView ? "missing" : view}>{page}</ErrorBoundary></div>
   </ActorsContext.Provider>;
 }
 

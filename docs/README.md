@@ -35,7 +35,7 @@ worker steps below to run both and review their proposals in the explorer.
    Neo4j, Caddy and the two configured workers.
 6. Point DNS at the public IP from Terraform. Invite your first teammate from
    the machine running Terraform. Have them open `/auth` on your hostname, sign
-   in and create a personal token for the MCP URL shown there. Check that `extraction`
+   in and use the MCP URL shown on the account page. Check that `extraction`
    and `consolidation` are running. [DNS setup](terraform.md#2-apply-and-connect-dns) · [Invitation and worker checks](terraform.md#3-invite-the-first-user-and-verify-the-deployment)
 
 You can also [use Terraform to deploy to a VM you already manage](terraform.md#use-another-cloud-or-an-existing-vm).
@@ -55,7 +55,7 @@ You can also [use Terraform to deploy to a VM you already manage](terraform.md#u
    LoreGraph, Neo4j, Caddy and both workers. Run
    `docker compose ps extraction consolidation` to check the worker containers.
 5. Run `docker compose exec web loregraph auth invite you@example.com`. Open
-   `/auth` on your hostname, sign in and create a personal token for the MCP URL
+   `/auth` on your hostname, sign in and connect your agent with the MCP URL
    shown there. [Manual setup and existing HTTPS proxies](deploy.md)
 
 ### Run a personal graph on your laptop
@@ -78,8 +78,8 @@ You can also [use Terraform to deploy to a VM you already manage](terraform.md#u
   enter the checkout and run `make demo`. Open the review queue and try
   accepting the sample merge. [Demo walkthrough](getting-started.md#try-the-review-queue)
 - **Join a hosted graph.** Ask the operator for an invitation and the account
-  URL. Sign in, create a personal token, and use the token with the MCP URL
-  shown on the account page. [Hosted client setup](hosting.md#connect-an-agent-to-a-hosted-project)
+  URL. Sign in and copy the MCP URL into your agent. Use OAuth if your agent
+  supports it, or create a personal token on the account page. [Hosted client setup](hosting.md#connect-an-agent-to-a-hosted-project)
 
 ## Other guides
 

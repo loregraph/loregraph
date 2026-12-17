@@ -12,6 +12,7 @@ from neo4j import AsyncManagedTransaction
 from loregraph.embeddings import MODEL, Embedder, search_text
 from loregraph.errors import LearningError
 from loregraph.learnings.models import (
+    LearningRelation,
     LearningStatus,
     RecalledConflict,
     RecalledLearning,
@@ -29,6 +30,9 @@ from loregraph.learnings.topics import require_topics
 MAX_QUERY_TERMS = 64
 # Cosine similarity below this is treated as unrelated text.
 MIN_VECTOR_SCORE = 0.55
+# Neo4j cosine score for the current BGE model. One strong match can establish
+# the task for a file whose other rules describe complementary constraints.
+MIN_SCOPED_TASK_SCORE = 0.82
 # Reciprocal rank fusion: each channel adds 1 / (RANK_FUSION_K + rank), so no
 # single channel's top hit outweighs agreement between channels.
 RANK_FUSION_K = 60
@@ -196,6 +200,32 @@ def _scope_score(match: ScopeMatch) -> float:
     return 2.0 + depth / (depth + 1)
 
 
+def _task_relevant_files(
+    result: RecallResult, query: str, vector_hits: list[tuple[UUID, float]]
+) -> set[str]:
+    strong = {key for key, score in vector_hits if score >= MIN_SCOPED_TASK_SCORE}
+    # An exact search phrase or an explicitly named code symbol can also
+    # identify the task, including on revisions awaiting an index rebuild.
+    literals = [query.strip(), *re.findall(r"`(\w+(?:(?:\.|::)\w+)*)`", query)]
+    wording = re.compile(
+        r"(?<!\w)(?:" + "|".join(map(re.escape, literals)) + r")(?!\w)", re.I
+    )
+    relevant = {
+        match.file
+        for match in result.suppressed
+        if match.relation == LearningRelation.EXCEPTION_TO
+        and match.learning.learning_id in strong
+    }
+    for item in result.learnings:
+        if item.id in strong or wording.search(
+            search_text(
+                item.guidance, item.rationale, item.applicability, item.limitation
+            )
+        ):
+            relevant.update(match.file for match in item.matches)
+    return relevant
+
+
 def fit_budget(result: RecallResult, request: RecallInput) -> RecallResult:
     candidates = result.learnings
     output = result.model_copy(
@@ -263,14 +293,32 @@ async def hybrid_recall(
     candidate_limit = max(
         MIN_SEARCH_CANDIDATES, request.limit * SEARCH_CANDIDATES_PER_RESULT
     )
+    task_files: set[str] | None = None
     if request.query is not None and vector is not None:
-        rankings = await search_hits(
-            tx,
-            request.query,
-            vector,
-            candidate_limit,
-            eligible_ids,
-        )
+        if result is None:
+            rankings = await search_hits(tx, request.query, vector, candidate_limit)
+        else:
+            eligible = {item.id for item in result.learnings}
+            # A query can describe a base rule in a file where an exception
+            # overrides it. Use that signal while ranking only eligible rules.
+            overridden = {
+                match.learning.learning_id
+                for match in result.suppressed
+                if match.relation == LearningRelation.EXCEPTION_TO
+            }
+            ids_to_score = sorted(str(key) for key in eligible | overridden)
+            hits = await search_hits(
+                tx, request.query, vector, len(ids_to_score), ids_to_score
+            )
+            task_files = _task_relevant_files(
+                result, request.query, hits.get(RetrievalChannel.VECTOR, [])
+            )
+            rankings = {
+                channel: [(key, score) for key, score in values if key in eligible][
+                    :candidate_limit
+                ]
+                for channel, values in hits.items()
+            }
     if request.topic_names:
         rankings[RetrievalChannel.TOPIC] = await topic_hits(
             tx, request.topic_names, candidate_limit, eligible_ids
@@ -336,6 +384,12 @@ async def hybrid_recall(
                 guidance=tuple(claims[ref["learning_id"]] for ref in inputs),
             )
         )
+    if task_files is not None:
+        result.learnings = [
+            item
+            for item in result.learnings
+            if any(m.file in task_files for m in item.matches)
+        ]
     return fit_budget(result, request)
 
 

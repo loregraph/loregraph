@@ -150,6 +150,9 @@ class Consolidation(BaseModel):
     inputs: tuple[LearningRef, LearningRef] = Field(
         description="The two pinned revisions being compared."
     )
+    inputs_current: bool = Field(
+        default=True, description="Whether both pinned revisions are still in recall."
+    )
     status: JobStatus = Field(description="Comparison progress.")
     attempts: int = Field(description="Number of times a worker has claimed it.")
     version: PositiveInt = Field(

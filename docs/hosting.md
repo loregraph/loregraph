@@ -6,7 +6,8 @@ For a new single-repository installation, follow [Deploy with Terraform](terrafo
 
 The operator controls access to each repository graph. Run the service and its
 workers on the trusted host with Neo4j credentials. Teammates sign in using
-their work identity and connect coding tools with personal tokens.
+their work identity. Coding tools connect either by asking them to approve
+the tool in the browser (OAuth) or with a personal token.
 
 Register the service's callback URL with your OpenID Connect provider. For
 example, use `https://loregraph.example.com/auth/callback` for a service at
@@ -54,10 +55,27 @@ Run `loregraph worker` and `loregraph consolidation worker` as separate processe
 Schema setup, module changes, direct processing, and index rebuilding are
 host maintenance commands.
 
-Browser sessions last 12 hours and personal tokens expire after 90 days.
-People can revoke their own tokens on `/auth`. Run
+Browser sessions last 12 hours. Personal tokens expire after 90 days unless
+you choose 30 days, 1 year, or no expiration when you create one. Name a token
+when you create it, or use **Rename** on the account page later. The new token
+is shown once; reloading that page does not create another one.
+The account page shows the email you were invited with. For each token it shows
+the first six characters, when it was created, when an agent last used it
+(recorded at most once an hour), and when it expires. Tokens that expire within
+two weeks are highlighted. Older tokens show only their expiry until an agent
+uses them again, because their creation dates were not recorded.
+Tokens issued before prefixes were stored can still be named and revoked.
+Their prefixes are unavailable because LoreGraph stored only their hashes.
+Agents connected with OAuth appear under **Connected apps** with the date they
+were connected and when they were last used. Their access lasts one hour and
+renews automatically; each renewal replaces the previous refresh token.
+**Disconnect** stops an app at once.
+People can revoke their own tokens on `/auth`. The account page confirms each
+rename, revocation, and sign-out. A browser that reaches the service at an
+address other than `LOREGRAPH_PUBLIC_URL` gets a page linking to the public
+address; API clients still get a JSON error. Run
 `uv run loregraph auth revoke ana@example.com` on the host to disable the
-invitation and revoke all sessions and tokens. Use the address on the
+invitation and revoke all sessions, tokens, and connected apps. Use the address on the
 original invitation if their email changed. Their saved attribution uses a
 stable actor ID.
 
@@ -113,21 +131,30 @@ Each worker processes its own database's queue.
 
 ### Connect an agent to a hosted project
 
-Open the project's account page, for example
-`https://loregraph.example.com/projects/billing/auth`. Sign in and create a
-personal token. The page shows the MCP URL that goes with the token. Add a
-remote MCP server in the agent's **repository-scoped** configuration.
+Add a remote MCP server in the agent's **repository-scoped** configuration.
+The project's account page, for example
+`https://loregraph.example.com/projects/billing/auth`, shows its URL.
 
 | Setting | Billing example |
 | --- | --- |
 | Transport | Streamable HTTP |
 | URL | `https://loregraph.example.com/projects/billing/mcp/` |
-| Authorization header | `Bearer <billing-personal-token>` |
 
-Keep the token in the agent's secret or environment settings. In the platform
-repository, configure `/projects/platform/mcp/` and a token from the platform
-account page. The connection selects the graph for every tool call. Sign-in,
-invitations, and token revocation apply to each project independently.
+Agents that can sign in to remote MCP servers with OAuth need nothing else. When they first connect, they open the browser on a
+LoreGraph page that names the app and the address it returns to. Sign in if
+asked, then choose **Connect**. If that address is not on your own computer, the
+page warns you to connect only an app you started yourself, because any app can
+register under any name.
+
+For an agent without OAuth support, create a personal token on the account
+page and send it in the `Authorization` header as `Bearer <billing-personal-token>`.
+Keep the token in the agent's secret or environment settings.
+
+In the platform repository, configure `/projects/platform/mcp/` and connect it
+the same way. The connection selects the graph for every tool call. Sign-in,
+invitations, connected apps, and tokens apply to each project independently.
+Agents find the OAuth endpoints through documents under `/.well-known/` at the
+root of the host, so the reverse proxy must forward those paths too.
 
 If you use the optional LoreGraph CLI or stdio proxy, set `LOREGRAPH_SHARED_URL`
 to the project base, such as `https://loregraph.example.com/projects/billing`,

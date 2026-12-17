@@ -4,7 +4,8 @@ import { Time } from "./Time";
 
 export const ActorsContext = createContext<Actor[]>([]);
 
-function actorName(actors: Actor[], id: string) {
+function actorName(actors: Actor[], id: string | null | undefined, showUnknown: boolean) {
+  if (!id) return showUnknown ? "Unknown" : null;
   const actor = actors.find((candidate) => candidate.id === id);
   if (!actor) return "unknown actor";
   // LoreGraph's own workers record service actors; readers only need to know the app did it.
@@ -15,9 +16,9 @@ export function Attribution({ action, id, at, showUnknown = false }: {
   action: string; id?: string | null; at?: string | null; showUnknown?: boolean;
 }) {
   const actors = useContext(ActorsContext);
-  const name = id ? actorName(actors, id) : showUnknown ? "Unknown" : null;
+  const name = actorName(actors, id, showUnknown);
   if (!name && !at) return null;
   return <span className="muted">
-    {action}{name && ` by ${name}`}{at && <>{name ? " · " : " "}<Time value={at} /></>}
+    {action}{name && ` by ${name}`}{at && <>{name ? ", " : " "}<Time value={at} /></>}
   </span>;
 }

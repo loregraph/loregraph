@@ -34,6 +34,8 @@ UNIQUE_PROPERTIES: dict[LiteralString, tuple[LiteralString, LiteralString]] = {
     "loregraph_member_identity": ("AuthMember", "identity"),
     "loregraph_credential_id": ("AuthCredential", "id"),
     "loregraph_credential_digest": ("AuthCredential", "digest"),
+    "loregraph_oauth_client_id": ("OAuthClient", "id"),
+    "loregraph_oauth_request_id": ("OAuthRequest", "id"),
 }
 
 INDEXES = {
