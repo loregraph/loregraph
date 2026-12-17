@@ -48,6 +48,22 @@ under the package name and version. The build uses that copy for the notice.
 
 To check a wheel as a user would, install it in a new environment outside the checkout, start the explorer against an initialized graph, and run `loregraph skills-path` to find both skills. [Wheel installation](explorer.md#install-from-a-wheel)
 
+## Publish a release
+
+1. Open a pull request against `main` in the public repository. Update the
+   version in `pyproject.toml` and `uv.lock`. Review the full diff from the
+   previous release tag and check that it includes the changes you intend to
+   ship. Keep private plans and trial data out of the public checkout.
+2. Merge after the required CI checks pass. Verify that the merge commit on
+   `main` has the same tree as the reviewed pull request. Review any difference
+   before proceeding.
+3. From a clean checkout of that commit, build the wheel and source archive
+   with `uv build`. Create a checkout archive from the same commit with
+   `git archive` and generate SHA-256 checksums for all three archives.
+4. Push an annotated `vX.Y.Z` tag pointing at the verified merge commit. Publish
+   the GitHub release with upgrade notes, all three archives, and `SHA256SUMS`.
+   Download the published files and verify their checksums.
+
 ## Set up a new GitHub repository
 
 GitHub keeps the About description and topics in repository settings. When
