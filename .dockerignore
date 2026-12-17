@@ -12,6 +12,8 @@
 !src/loregraph/
 !src/loregraph/**/
 !src/loregraph/**/*.py
+!src/loregraph/pages/style.css
+!src/loregraph/pages/favicon.svg
 !web/
 !web/explorer/
 !web/explorer/package*.json
