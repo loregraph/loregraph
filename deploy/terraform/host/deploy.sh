@@ -1,12 +1,7 @@
 #!/bin/sh
-# Executed by Terraform on the operator's machine, from the LoreGraph checkout.
+# Run by with-settings.sh on the operator's machine, from the checkout.
 set -eu
-config_file=${LOREGRAPH_CONFIG:?Set the deployment environment file}
-unset DOCKER_CONTEXT COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES
-# Compose gives exported variables precedence over the selected environment file.
-# Use this deployment's credentials even if the agent works on other graphs.
-for key in $(env | sed -n 's/^\(LOREGRAPH_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$key"; done
-compose() { docker compose -p "$PROJECT" --env-file "$config_file" "$@"; }
+compose() { sh "$(dirname "$0")/compose.sh" -p "$PROJECT" "$@"; }
 compose config --quiet
 services=$(compose config --services)
 for name in neo4j web proxy; do

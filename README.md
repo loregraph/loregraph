@@ -2,18 +2,18 @@
 
 LoreGraph helps coding agents remember what reviewers taught them about a repository. An agent can recall a decision when it works on a related file and show the review comment behind it.
 
-[Try it locally](#try-it-locally) · [Connect an agent](docs/agents.md) · [Deploy with Terraform](docs/terraform.md) · [Documentation](docs/README.md)
+[Try the demo](#try-the-demo) · [Install LoreGraph](docs/README.md#install-loregraph) · [Connect an agent](docs/agents.md)
 
 Two reviews catch the same checkout bug. One asks for receipt emails to wait until the order commits. The other asks the same of shipping notifications. LoreGraph proposes a single rule. The reviewer can compare both quotes, edit the wording, and decide whether to merge.
 
 ![Review queue showing the receipt and shipping rules side by side, the proposed merged rule with both review quotes, and the Accept and Dismiss buttons](docs/images/review-a-proposed-merge.png)
 
-## Try it locally
+## Try the demo
 
 With Git, Make and Docker Compose installed, start Docker and run these commands.
 
 ```sh
-git clone https://github.com/agustincosta/loregraph.git
+git clone https://github.com/loregraph/loregraph.git
 cd loregraph
 make demo
 ```
@@ -21,6 +21,10 @@ make demo
 Open the [demo review queue](http://127.0.0.1:8510/?view=review), select the checkout merge above and click **Accept**. Run `make demo-recall` to see which rule applies to `checkout/confirmations.py` and read both review comments. The proposal is prepared in advance and the demo runs without a model-provider account.
 
 [Demo walkthrough and cleanup](docs/getting-started.md#try-the-review-queue) · [Start your own graph](docs/getting-started.md#1-start-a-local-graph)
+
+## Install LoreGraph
+
+Run a personal graph on your laptop with `make up`. For a shared graph, use Terraform to provision a VM in one apply or run Docker Compose on a server you already have. On AWS, an OpenAI key in the deployment's Secrets Manager secret starts both workers automatically. [Step-by-step options](docs/README.md#install-loregraph)
 
 ## How it works
 

@@ -66,12 +66,14 @@ resource "terraform_data" "existing_host" {
 resource "terraform_data" "deployment" {
   depends_on = [terraform_data.existing_host]
   triggers_replace = {
-    endpoint  = var.docker_host
-    project   = var.compose_project
-    instance  = var.instance_id
-    config    = try(filesha256(local.config), null)
-    installer = filesha256("${path.module}/deploy.sh")
-    source    = sha256(jsonencode({ for file in local.inputs : file => filesha256("${local.repo}/${file}") }))
+    endpoint = var.docker_host
+    project  = var.compose_project
+    instance = var.instance_id
+    config   = try(filesha256(local.config), null)
+    installer = sha256(jsonencode([
+      for file in ["deploy.sh", "with-settings.sh", "with-secret.py", "compose.sh", "workers.env"] : filesha256("${path.module}/${file}")
+    ]))
+    source = sha256(jsonencode({ for file in local.inputs : file => filesha256("${local.repo}/${file}") }))
   }
   lifecycle {
     precondition {
@@ -81,7 +83,7 @@ resource "terraform_data" "deployment" {
   }
 
   provisioner "local-exec" {
-    command     = "sh deploy/terraform/host/deploy.sh"
+    command     = "sh deploy/terraform/host/with-settings.sh \"$LOREGRAPH_CONFIG\" sh deploy/terraform/host/deploy.sh"
     working_dir = local.repo
     environment = {
       DOCKER_HOST      = var.docker_host

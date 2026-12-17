@@ -42,6 +42,6 @@ deploy:
 		sh deploy/terraform/configure.sh "$$root"; \
 		echo "After adding the sign-in settings, rerun make deploy CLOUD=$$CLOUD."; exit 1; \
 	fi; \
-	docker compose --env-file "$$root/host.env" config --quiet; \
+	sh deploy/terraform/host/with-settings.sh "$$root/host.env" compose config --quiet; \
 	terraform -chdir="$$root" init; \
 	terraform -chdir="$$root" apply

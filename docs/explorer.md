@@ -9,7 +9,7 @@ With Python 3.13 or later and a LoreGraph wheel, install the `web` extra in a vi
 ```sh
 uv venv --python 3.13
 . .venv/bin/activate
-uv pip install '/path/to/loregraph-0.2.0-py3-none-any.whl[web]'
+uv pip install '/path/to/loregraph-0.2.1-py3-none-any.whl[web]'
 loregraph explorer --env-file /path/to/project-memory.env
 ```
 

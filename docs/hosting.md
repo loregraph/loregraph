@@ -1,6 +1,6 @@
 # Host LoreGraph for a team
 
-For a new single-repository installation, follow [Deploy LoreGraph on one host](deploy.md). This guide covers running the service directly from a checkout, serving several projects and connecting invited teammates.
+For a new single-repository installation, follow [Deploy with Terraform](terraform.md) or [set up an existing host manually](deploy.md). This guide covers running the service directly from a checkout, serving several projects and connecting invited teammates.
 
 ## Share a repository graph with invited teammates
 

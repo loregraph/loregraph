@@ -13,7 +13,7 @@ follow [Connect an agent to a hosted project](hosting.md#connect-an-agent-to-a-h
 Install Git, Make and Docker with Compose v2. Start Docker and run these commands.
 
 ```sh
-git clone https://github.com/agustincosta/loregraph.git
+git clone https://github.com/loregraph/loregraph.git
 cd loregraph
 make demo
 ```
@@ -46,7 +46,7 @@ choose a separate Compose project, volume and ports as described in
 [Database setup](database.md#configure-another-local-repository).
 
 ```sh
-git clone https://github.com/agustincosta/loregraph.git
+git clone https://github.com/loregraph/loregraph.git
 cd loregraph
 make up
 ```
@@ -105,15 +105,51 @@ same rule in a larger fictional graph.
 
 ![Learnings screen with the checkout receipt rule selected, showing its condition, reason and the original review quote](images/learning-and-evidence.png)
 
-Press Ctrl-C to stop the explorer. Run `docker compose stop` to pause the
-database and keep its data. Restart it with `docker compose up -d --wait`.
+Press Ctrl-C in the explorer terminal when you want to stop it. Keep Neo4j
+running while you use the workers or connect an agent.
+
+## 5. Run extraction and consolidation
+
+Install the Codex CLI and sign in with `codex login`. The local workers use
+that sign-in by default. From the LoreGraph checkout, start extraction in one
+terminal.
+
+```sh
+uv run loregraph worker
+```
+
+Start consolidation in a second terminal and leave both running.
+
+```sh
+uv run loregraph consolidation worker
+```
+
+Both workers use the same repository `.env` as the rest of the setup. If you
+use a different environment file, set `LOREGRAPH_ENV_FILE` to its path in both
+terminals. To use the OpenAI API directly, set `LOREGRAPH_ANALYSIS_PROVIDER=openai`
+and `LOREGRAPH_OPENAI_API_KEY` in that file before starting the workers.
+
+To see extraction work, save a [sample excerpt](review.md#extract-and-review-a-conversation-excerpt)
+as `excerpt.json` and run these commands from a third terminal.
+
+```sh
+uv run loregraph import-excerpt --queue-only excerpt.json
+uv run loregraph job list
+uv run loregraph proposal list
+```
+
+The extraction worker processes the queued excerpt. Run `uv run loregraph job
+list` again to check for completion. The consolidation worker compares related
+accepted rules as your graph grows. Review any suggested changes in the
+explorer. [Consolidation and scheduling](review.md#consolidate-existing-guidance)
+
+When you finish, stop each worker with Ctrl-C in its terminal. Run
+`docker compose stop` to pause Neo4j and keep its data. Restart it with
+`docker compose up -d --wait`.
 
 ## Use it in your own repository
 
 [Give your repository its own database](database.md#configure-another-local-repository)
 and follow [Agent setup](agents.md) to connect Codex or Claude Code.
-Ask the agent to recall guidance for a task and its files.
-To have LoreGraph propose learnings from conversation
-excerpts, see [Extraction and consolidation](review.md). Local workers use the signed-in Codex CLI by default.
-Hosted workers can send the selected context directly to the OpenAI API.
-[Enable hosted workers](deploy.md#3-enable-openai-workers)
+Ask the agent to recall guidance for a task and its files. To queue feedback
+from conversations for the workers, see [Agent capture setup](agents.md#capture-and-recall-through-codex-hooks).

@@ -1,4 +1,4 @@
-# Use with the root compose.yaml. The reverse proxy runs on the Docker host.
+# Use with the root compose.yaml and either compose.https.yaml or your HTTPS proxy.
 services:
   neo4j:
     restart: unless-stopped
