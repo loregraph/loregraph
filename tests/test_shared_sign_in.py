@@ -432,6 +432,9 @@ def test_mcp_clients_connect_with_oauth(
             actor = (await browser.get("/api/me")).json()
             assert str(saved.created_by) == actor["id"]
             account = await browser.get("/auth")
+            for harness in ("Claude Code", "Codex", "OpenCode"):
+                assert f"<summary>{harness}</summary>" in account.text
+            assert "codex mcp add loregraph --url" in account.text
             assert "Example Agent" in account.text
             assert "Last used" in account.text
 
