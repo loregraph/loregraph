@@ -146,6 +146,9 @@ asked, then choose **Connect**. If that address is not on your own computer, the
 page warns you to connect only an app you started yourself, because any app can
 register under any name.
 
+The account page also shows copyable setup steps for Claude Code, Codex and
+OpenCode, with the project's URL filled in.
+
 For an agent without OAuth support, create a personal token on the account
 page and send it in the `Authorization` header as `Bearer <billing-personal-token>`.
 Keep the token in the agent's secret or environment settings.

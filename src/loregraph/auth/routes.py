@@ -196,6 +196,46 @@ def _connection(mcp_url: str, sign_in: str) -> str:
     )
 
 
+def _agent_steps(mcp_url: str) -> str:
+    """Setup steps for each supported agent, as collapsible sections."""
+    agents = (
+        (
+            "Claude Code",
+            "Add the server, then run <code>/mcp</code> inside Claude Code, choose "
+            "<code>loregraph</code> and select Authenticate.",
+            f"claude mcp add --transport http loregraph {mcp_url}",
+            "With a personal token, skip the browser step and add "
+            '<code>--header "Authorization: Bearer $LOREGRAPH_TOKEN"</code> '
+            "to that command.",
+        ),
+        (
+            "Codex",
+            "Add the server, then sign in. Codex opens your browser.",
+            f"codex mcp add loregraph --url {mcp_url}\ncodex mcp login loregraph",
+            "With a personal token, set <code>LOREGRAPH_TOKEN</code> and add "
+            '<code>bearer_token_env_var = "LOREGRAPH_TOKEN"</code> to '
+            "<code>[mcp_servers.loregraph]</code> in <code>~/.codex/config.toml</code> "
+            "instead of signing in.",
+        ),
+        (
+            "OpenCode",
+            "Add this to <code>opencode.json</code>, then run "
+            "<code>opencode mcp auth loregraph</code> to sign in in your browser.",
+            '{\n  "mcp": {\n    "loregraph": {\n      "type": "remote",\n'
+            f'      "url": "{mcp_url}"\n    }}\n  }}\n}}',
+            "With a personal token, add "
+            '<code>"headers": { "Authorization": "Bearer {env:LOREGRAPH_TOKEN}" }</code> '
+            "next to <code>url</code> and skip the sign-in command.",
+        ),
+    )
+    return "".join(
+        f'<details class="agent"{" open" if index == 0 else ""}>'
+        f"<summary>{name}</summary><p>{steps}</p>"
+        f'<pre><code>{command}</code></pre><p class="hint">{token}</p></details>'
+        for index, (name, steps, command, token) in enumerate(agents)
+    )
+
+
 def _bearer(token: str) -> str:
     return f"<code>Authorization: Bearer {token}</code>"
 
@@ -393,6 +433,7 @@ def _account_page(
             "Approve in your browser (OAuth), or send "
             + _bearer("&lt;personal token&gt;"),
         )
+        + _agent_steps(mcp_url)
         + "</section>"
         '<section class="panel" aria-labelledby="apps-heading">'
         '<h2 id="apps-heading">Connected apps</h2>'
