@@ -1,10 +1,10 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useContext, useMemo, useState, type FormEvent } from "react";
 import {
   api, ApiError, isMissing, pluralize, sentenceCase, useLastDefined, useResource, type Candidate, type ConsolidationAction, type Consolidation, type Decision, type Evidence,
   type HistoryOutcome, type HistoryPage, type Navigate, type OpenRevision, type Proposal, type LearningRef, type Reference, type ReviewKind,
   type ReviewPage, type ReviewStatus, type Rule, type ReviewRequest, type ProposalEdit, type ConsolidationEdit,
 } from "./api";
-import { Attribution } from "./Actors";
+import { Attribution, CurrentActorContext } from "./Actors";
 import { PreviewText, Prose } from "./Prose";
 import { Badge, Citations, EvidenceCard, RevisionLink, RuleBody } from "./Rule";
 import { BlankState, ErrorNotice } from "./States";
@@ -135,9 +135,10 @@ const editableFields = [
 type EditFields = Pick<Rule, (typeof editableFields)[number]["name"]>;
 type Edit = ProposalEdit | ConsolidationEdit;
 
-function Actions({ endpoint, version, rule, patch, comparison, onUpdate, onDecided }: {
+function Actions({ endpoint, version, rule, patch, comparison, editableAudience, onUpdate, onDecided }: {
   endpoint: string; version: number; rule: Rule | null; patch: (fields: EditFields, expected_version: number) => Edit;
   comparison?: Consolidation;
+  editableAudience?: Proposal["content"]["audience"];
   onUpdate: () => void; onDecided: (accept: boolean) => void;
 }) {
   const [reason, setReason] = useState("");
@@ -180,10 +181,14 @@ function Actions({ endpoint, version, rule, patch, comparison, onUpdate, onDecid
     const form = new FormData(event.currentTarget);
     const guidance = String(form.get("guidance") ?? "").trim();
     const optional = (field: keyof EditFields) => String(form.get(field) ?? "").trim() || null;
-    await submit("save", endpoint, "PUT", patch({
+    const edit = patch({
       guidance, rationale: optional("rationale"),
       applicability: optional("applicability"), limitation: optional("limitation"),
-    }, version));
+    }, version);
+    if (editableAudience && "content" in edit) {
+      edit.content.audience = form.get("audience") === "personal" ? "personal" : "shared";
+    }
+    await submit("save", endpoint, "PUT", edit);
   }
 
   function decide(accept: boolean) {
@@ -198,6 +203,13 @@ function Actions({ endpoint, version, rule, patch, comparison, onUpdate, onDecid
     {error && <ErrorNotice message={error} retryLabel="Reload review"
       onRetry={stale ? () => { setStale(false); setEditing(null); setError(""); onUpdate(); } : undefined} />}
     {editing ? <form className="editor" onSubmit={save}>
+      {editableAudience && <label>Audience
+        <select name="audience" aria-label="Audience" aria-describedby="audience-help" defaultValue={editableAudience} disabled={busy !== null}>
+          <option value="shared">Shared guidance</option>
+          <option value="personal">My preference</option>
+        </select>
+        <span id="audience-help" className="muted">Teammates can read personal preferences. Only you can edit them.</span>
+      </label>}
       {editing === "retirement" ? <>
         <p>Replace the proposal with a draft to retire A and B. Both stay in recall until you accept the draft. Their evidence and history will be kept.</p>
         <label>Why retire both?
@@ -215,7 +227,7 @@ function Actions({ endpoint, version, rule, patch, comparison, onUpdate, onDecid
       <div className="actions-row">
         <button className="primary" disabled={stale || busy === "dismiss"} aria-disabled={busy === "accept"} aria-busy={busy === "accept"} onClick={() => decide(true)}>{busy === "accept" ? "Accepting..." : acceptLabel}</button>
         <button disabled={stale || busy === "accept"} aria-disabled={busy === "dismiss"} aria-busy={busy === "dismiss"} onClick={() => decide(false)}>{busy === "dismiss" ? "Dismissing..." : "Dismiss"}</button>
-        {rule && <button className="quiet" disabled={busy !== null || stale} onClick={() => setEditing("wording")}>Edit wording</button>}
+        {rule && <button className="quiet" disabled={busy !== null || stale} onClick={() => setEditing("wording")}>{editableAudience ? "Edit proposal" : "Edit wording"}</button>}
         {comparison?.sources?.length === 2 && !retiresBoth && <button className="quiet retire-both" disabled={busy !== null || stale}
           onClick={() => { setRetirementReason(reason); setEditing("retirement"); }}>Retire both</button>}
       </div>
@@ -256,6 +268,7 @@ function ReviewDetail({ id, kind, history, openRevision, refresh, version, navig
   id: string; kind: ReviewKind; history: boolean; version: number; refresh: () => void; openRevision: OpenRevision; navigate: Navigate;
 }) {
   const endpoint = endpointFor(kind, id);
+  const me = useContext(CurrentActorContext);
   const proposals = useResource<Proposal>(kind === "proposal" ? endpoint : null, version);
   const consolidations = useResource<Consolidation>(kind === "consolidation" ? endpoint : null, version);
   const ready = useMemo<Shown | undefined>(() => {
@@ -276,6 +289,10 @@ function ReviewDetail({ id, kind, history, openRevision, refresh, version, navig
   if (!shown) return <p className="muted">Loading review...</p>;
 
   const pending = !ready;
+  const audience = shown.kind === "proposal" ? shown.item.content.audience : shown.item.sources?.[0]?.audience;
+  const owner = shown.kind === "proposal" ? shown.item.submitted_by : shown.item.sources?.[0]?.created_by;
+  const mine = !!me && me.id === owner;
+  const readOnly = audience === "personal" && !mine;
   const itemEndpoint = endpointFor(shown.kind, shown.item.id);
   const status = shown.kind === "proposal" ? shown.item.status : shown.item.review_status;
   const outdated = shown.kind === "consolidation" && status === "pending" && shown.item.inputs_current === false;
@@ -291,6 +308,7 @@ function ReviewDetail({ id, kind, history, openRevision, refresh, version, navig
     {shown.kind === "proposal" && <>
       <div className="detail-heading">
         <Badge value={shown.item.status} />
+        <Badge value={shown.item.content.audience} />
         <h2>{sentenceCase(shown.item.content.action)} learning</h2>
         <div className="metadata">
           <Attribution action="Submitted" id={shown.item.submitted_by} at={shown.item.created_at} />
@@ -301,7 +319,8 @@ function ReviewDetail({ id, kind, history, openRevision, refresh, version, navig
         {openResult}
       </div>
       <ProposalView item={shown.item} openRevision={openRevision} />
-      {shown.item.status === "pending" && <Actions endpoint={itemEndpoint} version={shown.item.version}
+      {shown.item.status === "pending" && !readOnly && <Actions endpoint={itemEndpoint} version={shown.item.version}
+        editableAudience={mine && shown.item.content.action === "create" ? shown.item.content.audience : undefined}
         rule={shown.item.content.action === "reinforce" ? null : shown.item.content}
         patch={(fields, expected_version) => ({ expected_version, content: { ...shown.item.content, ...fields } })}
         onUpdate={refresh} onDecided={onDecided} />}
@@ -309,8 +328,10 @@ function ReviewDetail({ id, kind, history, openRevision, refresh, version, navig
     {shown.kind === "consolidation" && <>
       <div className="detail-heading">
         <Badge value={outdated ? "outdated" : shown.item.review_status ?? shown.item.status} />
+        {audience && <Badge value={audience} />}
         <h2>{sentenceCase(decision?.action ?? "consolidation")}</h2>
         <div className="metadata">
+          {audience === "personal" && <Attribution action="Created" id={owner} />}
           <span title={`Prompt version ${shown.item.prompt_version}`}>
             <Attribution action="Proposed" id={shown.item.proposed_by} at={shown.item.created_at} />
           </span>
@@ -321,11 +342,12 @@ function ReviewDetail({ id, kind, history, openRevision, refresh, version, navig
       </div>
       {outdated && <p className="panel" role="status">A rule changed, was retired, or was replaced. This comparison has left the review queue.</p>}
       <Comparison item={shown.item} openRevision={openRevision} />
-      {shown.item.review_status === "pending" && !outdated && decision && <Actions key={shown.item.version} endpoint={itemEndpoint} version={shown.item.version} comparison={shown.item}
+      {shown.item.review_status === "pending" && !readOnly && !outdated && decision && <Actions key={shown.item.version} endpoint={itemEndpoint} version={shown.item.version} comparison={shown.item}
         rule={decision.content ?? null}
         patch={(fields, expected_version) => ({ expected_version, decision: { ...decision, content: decision.content ? { ...decision.content, ...fields } : null } })}
         onUpdate={refresh} onDecided={onDecided} />}
     </>}
+    {readOnly && status === "pending" && <p className="muted">Only the creator can review personal preferences.</p>}
     {note && <DecisionNote title={note[0]} text={note[1]} learningId={resultingLearning} navigate={navigate} />}
   </main>;
 }
@@ -374,7 +396,7 @@ export function Reviews({ history, params, navigate, openRevision, refresh, vers
         {decisions?.pairs.length === 0 && <p className="muted empty">No decisions for this outcome.</p>}
         {reviews?.items.map((row) => <button className="result-card" key={row.id} aria-current={selected === row.id ? "true" : undefined}
           onClick={() => navigate({ item: row.id, kind: row.kind })}>
-          <span className="metadata"><Badge value={row.action} /><span className="review-kind">{sentenceCase(row.kind)}</span></span>
+          <span className="metadata"><Badge value={row.action} />{row.audience === "personal" && <Badge value="personal" />}<span className="review-kind">{sentenceCase(row.kind)}</span></span>
           <PreviewText text={row.guidance} />
         </button>)}
         {reviews && (offset > 0 || reviews.next_offset !== null) && <div className="pagination">

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 
 from loregraph.job_queue import JobStatus
 from loregraph.learnings.models import (
+    Audience,
     Evidence,
     EvidenceReference,
     EvidenceStance,
@@ -28,6 +29,10 @@ class ProposalAction(StrEnum):
 class ProposalContent(GuidanceContent):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    audience: Audience = Field(
+        default=Audience.SHARED,
+        description="Shared repository guidance or a personal preference of the submitter. Preserve the target's audience.",
+    )
     quote: Text = Field(
         description="Verbatim passage from the proposal's own evidence that "
         "supports or challenges the guidance."
@@ -62,6 +67,8 @@ class ProposalContent(GuidanceContent):
 
 
 class SynthesisLearning(BaseModel):
+    audience: Audience = Audience.SHARED
+    created_by: UUID | None = None
     target: LearningRef = Field(description="The learning revision being compared.")
     content: LearningRevision = Field(
         description="That revision's guidance, scope, and evidence."
@@ -69,6 +76,7 @@ class SynthesisLearning(BaseModel):
 
 
 class SynthesisContext(BaseModel):
+    submitted_by: UUID | None = None
     learnings: list[SynthesisLearning] = Field(
         default_factory=list,
         description="Existing guidance related to the new evidence.",

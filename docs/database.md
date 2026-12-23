@@ -166,6 +166,10 @@ Use your generated UUID in place of the example. Use the same UUID in each
 worktree when you want its writes associated with the same profile. Restart
 long-running LoreGraph clients after changing the environment. Local names
 are self-reported. Leave both settings unset to write with unknown attribution.
+An unidentified session can save shared guidance only. A local profile lets you
+save and recall [personal preferences](learnings.md#shared-guidance-and-personal-preferences).
+Anyone with access to the local configuration can choose a profile ID. Use
+hosted sign-in for verified ownership on a team graph.
 
 `loregraph inspect` shows the learning creator, each revision's author, and
 the submitter of cited evidence. Proposal and consolidation details also

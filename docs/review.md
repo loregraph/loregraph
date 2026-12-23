@@ -48,6 +48,13 @@ knowledge view and inspect them when debugging extraction.
 
 Proposals have no effect on recall until accepted. Each contains a verbatim
 supporting quote, original extracted content, current content, and a version.
+The worker suggests `shared` for repository guidance or `personal` for the
+submitter’s preferences in the `audience` field. It looks for related shared rules
+and the submitter’s own preferences. A personal proposal requires an identified
+submitter. Only that person can edit, approve or dismiss it, or change a shared
+draft into a personal one. A revision or reinforcement must match the target's
+audience and, for a preference, its owner.
+
 To edit one, save a JSON object with `expected_version` and complete `content`,
 then run `proposal edit <id> edit.json`. Content includes guidance fields, `quote`,
 `scope`, `exception_to`, `supersedes`, `citations`, `action`, and `target`. Inspect
@@ -168,6 +175,13 @@ Assistant messages explain the rejected implementation; they do not establish
 the user's preferences and cannot be substituted for supporting quotes.
 
 ## Consolidate existing guidance
+
+The worker compares shared rules with other shared rules. It compares each
+person's preferences separately, even when several people cite the same file
+or evidence. Only the owner can review a personal comparison, including a
+conflict or a proposal to retire both inputs. Manual scans and pending review
+lists cover shared guidance and your own preferences. The scheduled worker
+processes all owners' comparisons.
 
 Consolidation finds repeated, related, or opposing accepted learnings and records
 a reviewable decision. `scan` uses local full-text/vector indexes, shared scope,

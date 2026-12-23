@@ -21,6 +21,7 @@ from loregraph.cli.common import (
 )
 from loregraph.learnings.models import (
     ActiveLearning,
+    Audience,
     EvidenceInput,
     Learning,
     LearningScope,
@@ -36,6 +37,14 @@ app = typer.Typer()
 Topics = Annotated[
     list[str] | None,
     typer.Option("--topic", help="Existing topic name. Repeat as needed."),
+]
+AudienceOption = Annotated[
+    Audience | None,
+    typer.Option(help="Narrow shared guidance and your preferences to one audience."),
+]
+CreatorOption = Annotated[
+    UUID | None,
+    typer.Option(help="With --audience personal, look up this actor's preferences."),
 ]
 
 
@@ -59,6 +68,9 @@ def remember(
     exception_to: ExceptionTargets = None,
     supersedes: SupersededTargets = None,
     topic: Topics = None,
+    audience: Annotated[
+        Audience, typer.Option(help="Shared guidance or your personal preference.")
+    ] = Audience.SHARED,
     repo_root: RepositoryRoot = None,
 ) -> None:
     """Save explicit guidance, or return an identical prior submission."""
@@ -67,6 +79,7 @@ def remember(
             "remember",
             TypeAdapter(Learning),
             request=RememberInput(
+                audience=audience,
                 guidance=guidance,
                 rationale=rationale,
                 evidence=EvidenceInput(
@@ -196,10 +209,17 @@ def retire(
 
 
 @app.command("list")
-def list_learnings() -> None:
+def list_learnings(
+    audience: AudienceOption = None, creator: CreatorOption = None
+) -> None:
     """List current active guidance with scopes, excluding superseded revisions."""
     result = run_operations(
-        lambda ops: ops.call("learning_list", TypeAdapter(list[ActiveLearning]))
+        lambda ops: ops.call(
+            "learning_list",
+            TypeAdapter(list[ActiveLearning]),
+            audience=audience,
+            creator=creator,
+        )
     )
     typer.echo(TypeAdapter(list[ActiveLearning]).dump_json(result, indent=2).decode())
 
@@ -216,6 +236,8 @@ def recall(
         typer.Option("--query", help="Task text for keyword and semantic search."),
     ] = None,
     topic: Topics = None,
+    audience: AudienceOption = None,
+    creator: CreatorOption = None,
     limit: Annotated[int, typer.Option(min=1, max=100)] = 8,
     max_chars: Annotated[
         int,
@@ -233,6 +255,8 @@ def recall(
             "recall",
             TypeAdapter(str),
             request=RecallInput(
+                audience=audience,
+                creator=creator,
                 files=repository_paths(files, repo_root),
                 query=query,
                 topic_names=tuple(topic or ()),
@@ -254,7 +278,10 @@ def rebuild_index() -> None:
 
 @app.command("annotations")
 def scope_annotations(
-    files: Annotated[list[str], typer.Argument()], repo_root: RepositoryRoot = None
+    files: Annotated[list[str], typer.Argument()],
+    repo_root: RepositoryRoot = None,
+    audience: AudienceOption = None,
+    creator: CreatorOption = None,
 ) -> None:
     """Show all effective annotations for these files, including source revisions."""
     result = run_operations(
@@ -262,6 +289,8 @@ def scope_annotations(
             "annotations",
             TypeAdapter(list[RecalledAnnotation]),
             files=repository_paths(files, repo_root),
+            audience=audience,
+            creator=creator,
         )
     )
     typer.echo(

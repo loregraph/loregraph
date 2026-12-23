@@ -2,6 +2,38 @@
 
 A learning records a decision, the evidence for it, and where it applies. For a copyable first example, see [Getting started](getting-started.md).
 
+## Shared guidance and personal preferences
+
+The default audience is `shared`, including for existing learnings. Use it for
+team conventions and repository risks. Use `personal` for a choice you want
+agents to make when working with you. Everyone with access to the graph can
+read it and its evidence. Only its creator can revise it, change its topics,
+review changes or retire it. The audience and creator stay fixed across revisions.
+
+Sign in on a shared service or [configure a local profile](database.md#attribute-memories-to-a-local-profile)
+before saving a preference. Without an identity, default recall returns only shared guidance.
+
+```sh
+uv run loregraph remember "Keep examples inline in export tests." \
+  --audience personal --file tests/test_exports.py \
+  --source-id "manual:export-examples:1" \
+  --evidence "I prefer inline examples in export tests."
+uv run loregraph recall tests/test_exports.py --query "Add export test examples"
+uv run loregraph recall tests/test_exports.py --audience shared
+uv run loregraph recall tests/test_exports.py --audience personal
+uv run loregraph actors
+uv run loregraph list --audience personal --creator "<actor UUID>"
+uv run loregraph recall tests/test_exports.py --audience personal --creator "<actor UUID>"
+```
+
+By default, `recall`, `list` and `annotations` include shared guidance and your
+own preferences. All three accept `--audience personal --creator` to look up
+one person's preferences for that request. The same file, module and task checks apply.
+When you supply task text, each preference needs a task match. Sharing a file
+or a topic with a matching rule is insufficient. File-only recall lists the applicable
+guidance for those paths. Personal assessments stay out of the shared file
+and module risk summaries.
+
 ## Save and maintain guidance
 
 Commands return JSON. Start with a correction and a stable source ID identifying
@@ -126,6 +158,9 @@ have their own fields and share the character budget. Check each rule's
 `scope_checked` is false and the agent must establish scope itself.
 
 ### Exceptions and replacements
+
+Both ends of an exception or replacement must be shared, or both must be
+personal preferences of the same creator.
 
 Use `--exception-to LEARNING_ID@REVISION` to record an exception. For example,
 using the ID from the scoped `remember` command above:

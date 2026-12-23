@@ -29,6 +29,7 @@ Run a personal graph on your laptop with `make up`. For a shared graph, use Terr
 ## How it works
 
 - **Save a decision with its source.** Record an explicit correction directly, or submit an excerpt for a worker to extract a proposed rule.
+- **Separate team guidance from [personal preferences](docs/learnings.md#shared-guidance-and-personal-preferences).** Agents recall shared guidance and your own relevant preferences. Teammates can look up your preferences. Only you can edit, consolidate or retire them.
 - **Recall it where it applies.** Codex and Claude Code can query LoreGraph over MCP with the task, known files and relevant catalog topics. Paths also select matching modules. LoreGraph can withhold guidance for unrelated edits in a familiar file. Each repository has its own Neo4j graph.
 - **Explore connections.** Open [Graph → Query with Cypher](docs/explorer.md#query-the-graph) to find related learnings, evidence, files, modules and topics. On a shared project, read-only queries run in your browser on the graph you loaded.
 - **Review changes over time.** Reviewers can merge overlapping rules, preserve exceptions and flag conflicts. If neither rule is worth keeping, [retire both in the review queue](docs/explorer.md#explore-learnings-and-review-changes). Other comparisons involving retired rules leave the queue. The graph keeps the evidence and earlier revisions.

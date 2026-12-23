@@ -21,7 +21,9 @@ from loregraph.job_queue import (
     next_job,
     record_job_failure,
 )
+from loregraph.learnings.audience import AudienceFilter, require_owner
 from loregraph.learnings.models import (
+    Audience,
     Evidence,
     EvidenceInput,
     EvidenceReference,
@@ -118,13 +120,18 @@ async def _claim(
 
 
 async def _supported(
-    tx: AsyncManagedTransaction, content: ProposalContent, evidence: Evidence
+    tx: AsyncManagedTransaction,
+    content: ProposalContent,
+    evidence: Evidence,
+    submitted_by: UUID | None,
 ) -> RememberInput:
+    if content.audience == Audience.PERSONAL and submitted_by is None:
+        raise LearningError("Personal preferences require an identified submitter.")
     if content.quote not in evidence.text:
         raise LearningError(
             "A proposal's supporting quote must occur verbatim in its saved evidence."
         )
-    request = await _remember_input(tx, content, evidence)
+    request = await _remember_input(tx, content, evidence, submitted_by)
     await validate_citations(tx, evidence_references(request))
     return request
 
@@ -174,18 +181,19 @@ async def _finish(
             raise LearningError(
                 "Extraction cited evidence absent from its supplied context."
             )
-        await _supported(tx, content, job.evidence)
+        await _supported(tx, content, job.evidence, job.submitted_by)
         proposal_id = str(uuid5(UUID(job_id), str(index)))
         result = await tx.run(
             "MATCH (j:ExtractionJob {id: $job_id})-[:EXTRACTS]->(e:Evidence) "
             "CREATE (p:Proposal {id: $id, status: $status, version: 1, "
             "payload: $payload, original_payload: $payload, created_at: $now, updated_at: $now}) "
-            "SET p.submitted_by = j.submitted_by, p.proposed_by = $worker "
+            "SET p.submitted_by = j.submitted_by, p.proposed_by = $worker, p.audience = $audience "
             "CREATE (j)-[:PROPOSED]->(p) CREATE (p)-[:DERIVED_FROM]->(e)",
             job_id=job_id,
             id=proposal_id,
             status=ReviewStatus.PENDING.value,
             payload=content.model_dump_json(),
+            audience=content.audience.value,
             now=now,
             worker=worker_id,
         )
@@ -252,6 +260,8 @@ async def _edit(
     actor: Actor | None,
 ) -> Proposal:
     proposal = await _lock_proposal(tx, proposal_id)
+    require_owner(proposal.content.audience, proposal.submitted_by, actor)
+    require_owner(request.content.audience, proposal.submitted_by, actor)
     if proposal.status != ReviewStatus.PENDING:
         raise LearningConflict("Only pending proposals can be edited.")
     if (
@@ -261,12 +271,13 @@ async def _edit(
         return proposal
     if proposal.version != request.expected_version:
         raise LearningConflict("That proposal has changed. Inspect it again.")
-    await _supported(tx, request.content, proposal.evidence)
+    await _supported(tx, request.content, proposal.evidence, proposal.submitted_by)
     result = await tx.run(
-        "MATCH (p:Proposal {id: $id}) SET p.payload = $payload, "
+        "MATCH (p:Proposal {id: $id}) SET p.payload = $payload, p.audience = $audience, "
         "p.version = p.version + 1, p.updated_at = $now, p.edited_by = $actor",
         id=proposal_id,
         payload=request.content.model_dump_json(),
+        audience=request.content.audience.value,
         now=now,
         actor=await record_actor(tx, actor),
     )
@@ -275,11 +286,21 @@ async def _edit(
 
 
 async def _remember_input(
-    tx: AsyncManagedTransaction, content: ProposalContent, evidence: Evidence
+    tx: AsyncManagedTransaction,
+    content: ProposalContent,
+    evidence: Evidence,
+    submitted_by: UUID | None,
 ) -> RememberInput:
     citations = {}
     if content.target is not None:
         learning = await read_learning(tx, str(content.target.learning_id))
+        if learning.audience != content.audience or (
+            learning.audience == Audience.PERSONAL
+            and learning.created_by != submitted_by
+        ):
+            raise LearningConflict(
+                "The proposal must match its target's audience and personal owner."
+            )
         if (
             learning.current_revision != content.target.revision
             or learning.status != LearningStatus.ACTIVE
@@ -327,6 +348,7 @@ async def _remember_input(
         additions[citation.source_id] = citation
     citations.update(additions)
     return RememberInput(
+        audience=content.audience,
         **content.model_dump(include=set(GuidanceContent.model_fields)),
         evidence=EvidenceInput(
             **evidence.model_dump(include=set(EvidenceInput.model_fields))
@@ -347,6 +369,7 @@ async def _review(
     actor: Actor | None,
 ) -> Proposal:
     proposal = await _lock_proposal(tx, proposal_id)
+    require_owner(proposal.content.audience, proposal.submitted_by, actor)
     if (
         proposal.status == decision
         and proposal.version == request.expected_version + 1
@@ -372,7 +395,9 @@ async def _review(
                 proposal.content.exception_to + proposal.content.supersedes,
                 owner=str(proposal.content.target.learning_id),
             )
-        submission = await _supported(tx, proposal.content, proposal.evidence)
+        submission = await _supported(
+            tx, proposal.content, proposal.evidence, proposal.submitted_by
+        )
         if proposal.content.target is None:
             learning = await remember_learning(
                 tx,
@@ -389,7 +414,8 @@ async def _review(
                 tx,
                 str(target.learning_id),
                 ReviseInput(
-                    expected_revision=target.revision, **submission.model_dump()
+                    expected_revision=target.revision,
+                    **submission.model_dump(exclude={"audience"}),
                 ),
                 now,
                 embedding,
@@ -427,15 +453,22 @@ async def _list_jobs(
 
 
 async def _list_proposals(
-    tx: AsyncManagedTransaction, status: ReviewStatus | None, job_id: UUID | None
+    tx: AsyncManagedTransaction,
+    status: ReviewStatus | None,
+    job_id: UUID | None,
+    audience: AudienceFilter | None,
 ) -> list[Proposal]:
     result = await tx.run(
         "MATCH (j:ExtractionJob)-[:PROPOSED]->(p:Proposal) "
         "WHERE ($status IS NULL OR p.status = $status) "
         "AND ($job_id IS NULL OR j.id = $job_id) "
+        "AND ($all OR ($shared AND coalesce(p.audience, 'shared') = 'shared') "
+        "OR (p.audience = 'personal' AND p.submitted_by = $personal_creator)) "
         "RETURN p.id AS id ORDER BY p.created_at, p.id",
         status=status.value if status else None,
         job_id=str(job_id) if job_id else None,
+        all=audience is None,
+        parameters=(audience or AudienceFilter()).parameters(),
     )
     return [await _proposal(tx, row["id"]) for row in await result.data()]
 
@@ -483,7 +516,10 @@ class ProposalStore:
         async with record_job_failure(self.database, QUEUE, job_id, token):
             modules = await ModuleStore(self.database).list()
             context = await synthesis_context(
-                self.database, self.embedder, job.evidence
+                self.database,
+                self.embedder,
+                job.evidence,
+                submitted_by=job.submitted_by,
             )
             extracted = await call_provider(
                 self.extractor.extract(job.evidence, modules, context)
@@ -501,9 +537,11 @@ class ProposalStore:
         self,
         status: ReviewStatus | None = ReviewStatus.PENDING,
         job_id: UUID | None = None,
+        *,
+        audience: AudienceFilter | None = None,
     ) -> list[Proposal]:
         async with self.database.session() as session:
-            return await session.execute_read(_list_proposals, status, job_id)
+            return await session.execute_read(_list_proposals, status, job_id, audience)
 
     async def edit(
         self, proposal_id: UUID, request: ProposalEdit, *, actor: Actor | None
@@ -517,6 +555,7 @@ class ProposalStore:
         self, proposal_id: UUID, request: ReviewRequest, *, actor: Actor | None
     ) -> Proposal:
         proposal = await self.inspect(proposal_id)
+        require_owner(proposal.content.audience, proposal.submitted_by, actor)
         if (
             proposal.status == ReviewStatus.PENDING
             and proposal.version != request.expected_version

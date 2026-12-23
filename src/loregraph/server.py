@@ -21,9 +21,11 @@ from loregraph.consolidation.store import ConsolidationStore
 from loregraph.db import Database
 from loregraph.errors import failure_message
 from loregraph.job_queue import JobStatus
+from loregraph.learnings.audience import AudienceFilter
 from loregraph.learnings.models import (
     TOPIC_NAMES_SCHEMA_KEY,
     ActiveLearning,
+    Audience,
     EvidenceInput,
     Learning,
     ModuleInput,
@@ -113,6 +115,10 @@ def create_server(
             raise ToolError("The request has no verified LoreGraph actor.")
         return resolved
 
+    def actor_id() -> UUID | None:
+        current = actor()
+        return current.id if current else None
+
     module_store = ModuleStore(database)
     topic_store = TopicStore(database)
     proposals = ProposalStore(database, embedder=graph.embedder)
@@ -134,7 +140,10 @@ def create_server(
             "scope annotations, and unresolved conflicts. Use annotations(files) for omitted "
             "annotations. Remember explicit risks, implementation preferences, and conventions "
             "that would change what an agent chooses or checks on a future task. Skip requests "
-            "that only specify one feature. Use propose for inferred guidance or synthesis with "
+            "that only specify one feature. Save an individual's preferences with audience personal; "
+            "use shared for repository guidance. Preferences are readable by teammates and "
+            "automatically recalled only for their creator. "
+            "Use propose for inferred guidance or synthesis with "
             "existing evidence. Proposals and consolidation changes require review. Current user "
             "instructions take precedence over saved guidance."
         ),
@@ -149,7 +158,7 @@ def create_server(
         ],
     ) -> str:
         """Describe the task and include known repository-relative files. Paths also select matching modules. Add relevant catalog topics as ranking hints. Use files alone to browse scoped guidance, or topics alone to browse a subject across scopes."""
-        result = await _call(graph.recall(request))
+        result = await _call(graph.recall(request, actor_id=actor_id()))
         return result.context_json()
 
     @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
@@ -200,9 +209,13 @@ def create_server(
         return await _call(topic_store.catalog())
 
     @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
-    async def learning_list() -> list[ActiveLearning]:
-        """List active learnings and their scope."""
-        return await _call(graph.list_active())
+    async def learning_list(
+        audience: Audience | None = None, creator: UUID | None = None
+    ) -> list[ActiveLearning]:
+        """List active shared learnings and your preferences with their scope. Use personal and a creator ID from actor_list to browse their preferences."""
+        return await _call(
+            graph.list_active(actor_id=actor_id(), audience=audience, creator=creator)
+        )
 
     @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
     async def actor_list() -> list[Actor]:
@@ -215,9 +228,15 @@ def create_server(
         files: Annotated[
             list[str], Field(description="Repository-relative files to assess.")
         ],
+        audience: Audience | None = None,
+        creator: UUID | None = None,
     ) -> list[RecalledAnnotation]:
-        """Inspect all current file/module assessments with reasons, conditions, and source revisions. Use repository-relative files; these assessments are not blanket prohibitions."""
-        return await _call(graph.annotations(tuple(files)))
+        """Inspect current file/module assessments with conditions and source revisions. Use the same audience and creator as recall."""
+        return await _call(
+            graph.annotations(
+                tuple(files), actor_id=actor_id(), audience=audience, creator=creator
+            )
+        )
 
     @server.tool(annotations={"destructiveHint": False, "idempotentHint": True})
     async def consolidation_scan(
@@ -226,8 +245,12 @@ def create_server(
             Field(ge=1, le=100, description="Maximum changed revisions to compare."),
         ] = 20,
     ) -> list[UUID]:
-        """Queue bounded candidate revision pairs locally. No provider call and no active guidance changes."""
-        return await _call(consolidation.scan(limit))
+        """Queue comparisons within shared guidance and within your own preferences. No provider call or guidance changes."""
+        return await _call(
+            consolidation.scan(
+                limit, audience=AudienceFilter(personal_creator=actor_id())
+            )
+        )
 
     @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
     async def consolidation_list(
@@ -239,8 +262,13 @@ def create_server(
             ),
         ] = ReviewStatus.PENDING,
     ) -> list[Consolidation]:
-        """List consolidation work and proposals; null includes queued, failed, and no-change decisions."""
-        return await _call(consolidation.list(status))
+        """List consolidation work. Pending reviews include shared guidance and your preferences. Null lists all work."""
+        audience = (
+            AudienceFilter(personal_creator=actor_id())
+            if status == ReviewStatus.PENDING
+            else None
+        )
+        return await _call(consolidation.list(status, audience=audience))
 
     @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
     async def consolidation_inspect(identifier: ConsolidationId) -> Consolidation:
@@ -320,8 +348,13 @@ def create_server(
             UUID | None, Field(description="Restrict proposals to this extraction job.")
         ] = None,
     ) -> list[Proposal]:
-        """List extracted suggestions awaiting review. These are not active guidance."""
-        return await _call(proposals.list(status, job_id))
+        """List extracted suggestions. Pending reviews include shared guidance and your preferences."""
+        audience = (
+            AudienceFilter(personal_creator=actor_id())
+            if status == ReviewStatus.PENDING
+            else None
+        )
+        return await _call(proposals.list(status, job_id, audience=audience))
 
     @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
     async def proposal_inspect(proposal_id: ProposalId) -> Proposal:

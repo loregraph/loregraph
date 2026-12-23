@@ -25,6 +25,10 @@ class LearningConflict(LearningError):
     pass
 
 
+class LearningForbidden(LearningError):
+    pass
+
+
 class SchemaError(Exception):
     """The database does not have the schema LoreGraph expects."""
 

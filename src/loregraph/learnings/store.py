@@ -14,8 +14,10 @@ from loregraph.embeddings import (
     search_text,
 )
 from loregraph.learnings.annotations import refresh_target_annotations
+from loregraph.learnings.audience import AudienceFilter
 from loregraph.learnings.models import (
     ActiveLearning,
+    Audience,
     Learning,
     RecalledAnnotation,
     RecallInput,
@@ -81,10 +83,12 @@ class LearningStore:
             return await session.execute_read(read_learning, str(learning_id))
 
     async def assign_topics(
-        self, learning_id: UUID, request: TopicAssignment
+        self, learning_id: UUID, request: TopicAssignment, *, actor: Actor | None = None
     ) -> list[Topic]:
         async with self.database.session() as session:
-            return await session.execute_write(assign_topics, str(learning_id), request)
+            return await session.execute_write(
+                assign_topics, str(learning_id), request, actor
+            )
 
     async def revise(
         self, learning_id: UUID, request: ReviseInput, *, actor: Actor | None
@@ -124,22 +128,45 @@ class LearningStore:
                 actor=actor,
             )
 
-    async def list_active(self) -> list[ActiveLearning]:
+    async def list_active(
+        self,
+        *,
+        actor_id: UUID | None = None,
+        audience: Audience | None = None,
+        creator: UUID | None = None,
+    ) -> list[ActiveLearning]:
         async with self.database.session() as session:
-            return await session.execute_read(list_active_learnings)
+            return await session.execute_read(
+                list_active_learnings,
+                AudienceFilter.for_query(actor_id, audience, creator),
+            )
 
-    async def annotations(self, files: tuple[str, ...]) -> list[RecalledAnnotation]:
+    async def annotations(
+        self,
+        files: tuple[str, ...],
+        *,
+        actor_id: UUID | None = None,
+        audience: Audience | None = None,
+        creator: UUID | None = None,
+    ) -> list[RecalledAnnotation]:
         request = RecallInput(files=files)
         async with self.database.session() as session:
-            result = await session.execute_read(scoped_recall, request)
+            result = await session.execute_read(
+                scoped_recall,
+                request,
+                AudienceFilter.for_query(actor_id, audience, creator),
+            )
             return result.annotations
 
-    async def recall(self, request: RecallInput) -> RecallResult:
+    async def recall(
+        self, request: RecallInput, *, actor_id: UUID | None = None
+    ) -> RecallResult:
+        audience = AudienceFilter.for_query(actor_id, request.audience, request.creator)
         vector = (
             await embed_query(self.embedder, request.query) if request.query else None
         )
         async with self.database.session() as session:
-            return await session.execute_read(hybrid_recall, request, vector)
+            return await session.execute_read(hybrid_recall, request, vector, audience)
 
     async def rebuild_index(self) -> int:
         async with self.database.session() as session:

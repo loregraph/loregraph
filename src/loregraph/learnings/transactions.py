@@ -16,6 +16,7 @@ from loregraph.learnings.annotations import (
     attach_annotations,
     refresh_target_annotations,
 )
+from loregraph.learnings.audience import AudienceFilter, require_owner
 from loregraph.learnings.models import (
     ActiveLearning,
     Evidence,
@@ -164,10 +165,13 @@ async def lock_learning(tx: AsyncManagedTransaction, learning_id: str) -> None:
 
 
 async def assign_topics(
-    tx: AsyncManagedTransaction, learning_id: str, request: TopicAssignment
+    tx: AsyncManagedTransaction,
+    learning_id: str,
+    request: TopicAssignment,
+    actor: Actor | None,
 ) -> list[Topic]:
     await lock_learning(tx, learning_id)
-    return await update_topics(tx, learning_id, request)
+    return await update_topics(tx, learning_id, request, actor=actor)
 
 
 async def lock_link_targets(
@@ -334,6 +338,7 @@ async def remember_learning(
     created_by: UUID | None,
     learning_id: str | None = None,
 ) -> Learning:
+    require_owner(request.audience, created_by, actor)
     learning_id = learning_id or str(
         uuid5(NAMESPACE_URL, f"loregraph:learning:{request.evidence.source_id}")
     )
@@ -341,13 +346,14 @@ async def remember_learning(
     result = await tx.run(
         "MERGE (l:Learning {id: $id}) "
         "ON CREATE SET l.status = $status, l.current_revision = 0, "
-        "l.created_at = $now, l.updated_at = $now, l.created_by = $creator "
+        "l.created_at = $now, l.updated_at = $now, l.created_by = $creator, l.audience = $audience "
         "SET l._write_lock = true REMOVE l._write_lock "
         "RETURN l.current_revision AS revision",
         id=learning_id,
         status=LearningStatus.ACTIVE.value,
         now=now,
         creator=str(created_by) if created_by is not None else None,
+        audience=request.audience.value,
     )
     row = await result.single(strict=True)
     if row["revision"] == 0:
@@ -358,12 +364,16 @@ async def remember_learning(
                 TopicAssignment(
                     expected_topic_names=(), topic_names=request.topic_names
                 ),
+                actor=actor,
             )
         return await _append_revision(
             tx, learning_id, 1, request, now, embedding, actor
         )
     learning = await read_learning(tx, learning_id)
-    if not _matches(learning.revisions[0], request):
+    require_owner(learning.audience, learning.created_by, actor)
+    if learning.audience != request.audience or not _matches(
+        learning.revisions[0], request
+    ):
         raise LearningConflict(
             "That source ID already identifies a different submission. "
             "Use `revise` to change its guidance, or a new source ID for new evidence."
@@ -386,6 +396,7 @@ async def revise_learning(
         tx, request.exception_to + request.supersedes, owner=learning_id
     )
     learning = await read_learning(tx, learning_id)
+    require_owner(learning.audience, learning.created_by, actor)
     next_revision = request.expected_revision + 1
     if next_revision <= learning.current_revision:
         if _matches(learning.revisions[next_revision - 1], request):
@@ -402,7 +413,9 @@ async def revise_learning(
     if learning.status == LearningStatus.RETIRED:
         raise LearningConflict("Retired learnings cannot be revised.")
     if request.topic_assignment is not None:
-        topics = await update_topics(tx, learning_id, request.topic_assignment)
+        topics = await update_topics(
+            tx, learning_id, request.topic_assignment, actor=actor
+        )
         learning = learning.model_copy(update={"topics": tuple(topics)})
     if _matches(learning.revisions[-1], request):
         return learning
@@ -421,6 +434,7 @@ async def retire_learning(
 ) -> Learning:
     await lock_learning(tx, learning_id)
     learning = await read_learning(tx, learning_id)
+    require_owner(learning.audience, learning.created_by, actor)
     if request.expected_revision != learning.current_revision:
         raise LearningConflict(
             "The expected revision does not match. Inspect it again."
@@ -447,9 +461,11 @@ async def retire_learning(
     return await read_learning(tx, learning_id)
 
 
-async def list_active_learnings(tx: AsyncManagedTransaction) -> list[ActiveLearning]:
+async def list_active_learnings(
+    tx: AsyncManagedTransaction, audience: AudienceFilter
+) -> list[ActiveLearning]:
     return [
         active_learning(row)
-        for row in await active_rows(tx)
+        for row in await active_rows(tx, audience=audience)
         if not row["superseded_by"]
     ]

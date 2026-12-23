@@ -3,6 +3,7 @@ import type { Actor } from "./api";
 import { Time } from "./Time";
 
 export const ActorsContext = createContext<Actor[]>([]);
+export const CurrentActorContext = createContext<Actor | null>(null);
 
 function actorName(actors: Actor[], id: string | null | undefined, showUnknown: boolean) {
   if (!id) return showUnknown ? "Unknown" : null;

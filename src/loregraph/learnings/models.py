@@ -160,6 +160,11 @@ class TopicAssignment(BaseModel):
     )
 
 
+class Audience(StrEnum):
+    SHARED = "shared"
+    PERSONAL = "personal"
+
+
 class LearningStatus(StrEnum):
     ACTIVE = "active"
     RETIRED = "retired"
@@ -335,6 +340,11 @@ class LearningSubmission(GuidanceContent):
 
 
 class RememberInput(LearningSubmission):
+    audience: Audience = Field(
+        default=Audience.SHARED,
+        exclude_if=lambda value: value == Audience.SHARED,
+        description="Use personal for the current user's own preferences. Teammates can read them. Use shared for team guidance.",
+    )
     topic_names: TopicNames = Field(
         default=(),
         exclude_if=lambda names: not names,
@@ -405,6 +415,7 @@ class LearningRevision(GuidanceContent):
 
 class Learning(BaseModel):
     id: UUID = Field(description="Learning ID; it stays the same across revisions.")
+    audience: Audience = Audience.SHARED
     status: LearningStatus = Field(
         description="active learnings can be recalled; retired ones remain only "
         "for history."
@@ -442,6 +453,10 @@ class ActiveLearning(GuidanceContent):
     model_config = ConfigDict(extra="ignore")
 
     id: UUID = Field(description="Learning ID.")
+    audience: Audience = Audience.SHARED
+    created_by: UUID | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     revision: PositiveInt = Field(description="Current revision number.")
     evidence_id: UUID = Field(
         description="Database ID of the revision's primary evidence."
@@ -465,6 +480,14 @@ class ActiveLearning(GuidanceContent):
 class RecallInput(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    audience: Audience | None = Field(
+        default=None,
+        description="Default: shared guidance and your own preferences. Select shared or personal to narrow results.",
+    )
+    creator: UUID | None = Field(
+        default=None,
+        description="With audience personal, look up this person's preferences by ID from actor_list. Defaults to you.",
+    )
     files: Paths = Field(
         default=(),
         description="Known repository-relative files. Their paths also select matching modules.",
@@ -553,6 +576,10 @@ class SuppressedMatch(BaseModel):
 
 
 class RecalledAnnotation(ScopeAnnotation):
+    audience: Audience = Audience.SHARED
+    created_by: UUID | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     learning: LearningRef = Field(
         description="Revision whose evidence supports this assessment."
     )
@@ -563,6 +590,7 @@ class RecalledAnnotation(ScopeAnnotation):
 
 
 class RecalledConflict(BaseModel):
+    audience: Audience = Audience.SHARED
     id: UUID = Field(description="ID of the consolidation review that flagged it.")
     inputs: tuple[LearningRef, ...] = Field(
         description="The two conflicting revisions."
