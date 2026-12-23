@@ -15,9 +15,9 @@ Use `uv run ruff format .` to format code. Ruff checks common errors, imports,
 modern Python usage, and likely bugs. ty checks types using the project's Python
 version and virtual environment. Both are configured in `pyproject.toml`.
 
-Pytest requires Docker. It starts one disposable Neo4j container on a dynamically
-assigned local port, initializes its schema, and removes the container and its
-volumes afterward. It never uses the database configured in `.env`. The tests
+Pytest requires Docker with Compose. It starts disposable Neo4j containers on
+local ports, initializes their schemas and removes the containers and volumes
+afterward. It never uses the database configured in `.env`. The tests
 cover duplicate submissions, revision and retirement history, rollback,
 file/module scopes, exceptions, replacements, read-only recall, and path identity
 across real Git worktrees, hybrid ranking, bounded output, and search index updates.

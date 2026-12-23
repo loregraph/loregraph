@@ -9,6 +9,7 @@ from loregraph.cli import (
     database,
     learnings,
     modules,
+    projects,
     proposals,
     review,
     topics,
@@ -21,6 +22,7 @@ app.add_typer(review.app)
 app.add_typer(database.app)
 app.add_typer(learnings.app)
 app.add_typer(modules.app, name="module")
+app.add_typer(projects.app, name="project")
 app.add_typer(topics.app, name="topic")
 app.add_typer(consolidation.app, name="consolidation")
 app.add_typer(proposals.app)

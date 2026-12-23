@@ -81,8 +81,8 @@ def run_operations[T](operation: Callable[[Operations], Awaitable[T]]) -> T:
         return asyncio.run(run())
 
 
-def require_trusted_host() -> None:
-    if RemoteSettings.load().shared_url is not None:
+def require_trusted_host(env_file: Path | None = None) -> None:
+    if RemoteSettings.load(env_file).shared_url is not None:
         raise LearningError(
             "Run this maintenance command on the trusted LoreGraph host."
         )

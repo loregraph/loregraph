@@ -120,8 +120,15 @@ One LoreGraph web service can connect to all of these databases.
 
 ### Configure another local repository
 
-For example, to give a repository named `catalog` its own graph, run these
-commands from the LoreGraph checkout:
+Run `uv run loregraph project create catalog` to start a separate database
+and initialize its schema. The generated `.local/catalog.env` stores the
+Compose project name, ports and credentials. From the LoreGraph checkout,
+use `docker compose --env-file .local/catalog.env stop` to stop that database
+and `docker compose --env-file .local/catalog.env up -d --wait` to restart it.
+[Serve multiple projects](hosting.md#host-several-projects-on-one-service)
+
+To choose the ports and password manually, run these commands from the
+LoreGraph checkout instead:
 
 ```sh
 mkdir -p .local

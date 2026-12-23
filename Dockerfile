@@ -8,7 +8,7 @@ RUN npm run build:assets
 FROM python:3.13-slim-bookworm AS python-build
 COPY --from=ghcr.io/astral-sh/uv:0.9.21 /uv /usr/local/bin/uv
 WORKDIR /app
-COPY pyproject.toml uv.lock README.md LICENSE hatch_build.py ./
+COPY pyproject.toml uv.lock README.md LICENSE hatch_build.py compose.yaml ./
 RUN uv sync --locked --no-dev --extra web --no-install-project
 COPY src/ src/
 COPY skills/ skills/
