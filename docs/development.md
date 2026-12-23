@@ -33,6 +33,10 @@ dismissal, evidence stances, stale inputs, conflict recall, and failure retries.
 with original, nearby, different-implementation, and counterexample tasks. Keep
 its expected decisions out of model inputs.
 
+To test read-only Cypher queries on the shared explorer's graph, run
+`npm --prefix web/explorer ci` and `npm --prefix web/explorer test` with
+Node.js 22.12 or later. These tests use the same WebAssembly engine as the browser.
+
 The small example in [tests/fixtures/learning.json](../tests/fixtures/learning.json)
 can grow as the data model settles. Use the real CLI for additional smoke checks;
 keep one-off validation scripts outside the repository.

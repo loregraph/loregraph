@@ -5,7 +5,8 @@ import {
 } from "./api";
 import { Attribution } from "./Actors";
 import { CypherEditor } from "./CypherEditor";
-import { GraphCanvas, nodeKey, nodeTypes } from "./GraphCanvas";
+import { GraphCanvas, nodeTypes } from "./GraphCanvas";
+import { nodeKey } from "./graphNetwork";
 import { PreviewText, Prose } from "./Prose";
 import { Badge } from "./Rule";
 import { BlankState } from "./States";
@@ -193,7 +194,7 @@ function EmptyGraph({ queried, busy, showFullGraph }: { queried: boolean; busy: 
   </BlankState>;
 }
 
-export function GraphView({ params, navigate, openGraph, openRevision, openTopic, version, refresh, allowCypher }: {
+export function GraphView({ params, navigate, openGraph, openRevision, openTopic, version, refresh, queryNeo4j }: {
   params: URLSearchParams;
   navigate: Navigate;
   openGraph: OpenGraph;
@@ -201,12 +202,13 @@ export function GraphView({ params, navigate, openGraph, openRevision, openTopic
   openTopic: OpenTopic;
   version: number;
   refresh: () => void;
-  allowCypher: boolean;
+  queryNeo4j: boolean;
 }) {
   const { data, error } = useResource<GraphNetwork>("/graph/network", version);
   const [runningCypher, setRunningCypher] = useState(false);
   const [showCypher, setShowCypher] = useState(false);
   const [scene, setScene] = useState<{ result: GraphNetwork | null; id: number }>({ result: null, id: 0 });
+  const querySource = queryNeo4j ? "neo4j" : data;
   const network = scene.result ?? data;
   function changeScene(result: GraphNetwork | null) {
     setScene((current) => ({ result, id: current.id + 1 }));
@@ -215,15 +217,15 @@ export function GraphView({ params, navigate, openGraph, openRevision, openTopic
   return <main className="graph-screen">
     <div className="screen-title">
       <h1>Graph</h1>
-      {allowCypher && <div className="actions-row">
+      {querySource && <div className="actions-row">
         {scene.result && <button disabled={runningCypher} onClick={() => changeScene(null)}>Show full graph</button>}
         <button type="button" className="toggle-button" aria-expanded={showCypher} aria-controls="cypher-query"
           onClick={() => setShowCypher((open) => !open)}>Query with Cypher</button>
       </div>}
     </div>
     {/* Hidden rather than unmounted, so a typed query survives closing the panel. */}
-    {allowCypher && <div id="cypher-query" hidden={!showCypher}>
-      <CypherEditor busy={runningCypher} setBusy={setRunningCypher} onResult={changeScene} />
+    {querySource && <div id="cypher-query" hidden={!showCypher}>
+      <CypherEditor source={querySource} busy={runningCypher} setBusy={setRunningCypher} onResult={changeScene} />
     </div>}
     {error && !network && <BlankState as="div" problem title="Couldn't load the graph"
       actions={<button onClick={refresh}>Try again</button>}>{error}</BlankState>}

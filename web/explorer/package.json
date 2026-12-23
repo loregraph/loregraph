@@ -4,12 +4,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
     "build": "npm run types:check && npm run build:assets",
     "build:assets": "tsc --noEmit && vite build --base=./",
     "types:generate": "node generate-types.mjs",
     "types:check": "node generate-types.mjs --check"
   },
   "dependencies": {
+    "@arqlet/query": "0.20.0",
     "d3-force": "^3.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

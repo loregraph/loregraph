@@ -114,7 +114,7 @@ function App() {
   } else if (view === "graph") {
     page = <Suspense fallback={<p className="muted">Loading graph...</p>}>
       <GraphView {...{ params, navigate, openGraph, openRevision, openTopic, version, refresh }}
-        allowCypher={me.data === null || me.data?.kind === "local"} />
+        queryNeo4j={me.data === null || me.data?.kind === "local"} />
     </Suspense>;
   } else {
     page = <Explorer {...{ params, navigate, openGraph, openRevision, openTopic, version, refresh }}
