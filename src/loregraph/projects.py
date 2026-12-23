@@ -19,16 +19,22 @@ class ProjectManifest(BaseModel):
     projects: dict[ProjectName, Path] = Field(min_length=1)
 
     @classmethod
-    def load_settings(cls, path: Path) -> dict[str, Settings]:
+    def files(cls, path: Path) -> dict[str, Path]:
         try:
             with path.open("rb") as file:
                 manifest = cls.model_validate(tomllib.load(file))
         except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
             raise LearningError(f"Cannot read the project manifest at {path}.") from exc
-        settings = {}
-        for name, filename in manifest.projects.items():
-            env_file = path.parent / filename
-            if not env_file.is_file():
-                raise LearningError(f"Missing environment file for {name}: {env_file}")
-            settings[name] = Settings.load(env_file)
-        return settings
+        return {name: path.parent / file for name, file in manifest.projects.items()}
+
+    @classmethod
+    def load_settings(cls, path: Path) -> dict[str, Settings]:
+        return {
+            name: project_settings(name, file) for name, file in cls.files(path).items()
+        }
+
+
+def project_settings(name: str, env_file: Path) -> Settings:
+    if not env_file.is_file():
+        raise LearningError(f"Missing environment file for {name}: {env_file}")
+    return Settings.load(env_file)

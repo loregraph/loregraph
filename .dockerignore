@@ -4,6 +4,7 @@
 !README.md
 !LICENSE
 !hatch_build.py
+!compose.yaml
 !skills/
 !skills/**/
 !skills/**/*.md

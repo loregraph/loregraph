@@ -26,6 +26,8 @@ Open the [demo review queue](http://127.0.0.1:8510/?view=review), select the che
 
 Run a personal graph on your laptop with `make up`. For a shared graph, use Terraform to provision a VM in one apply or run Docker Compose on a server you already have. On AWS, an OpenAI key in the deployment's Secrets Manager secret starts both workers automatically. [Step-by-step options](docs/README.md#install-loregraph)
 
+For several repositories on one host, run `loregraph project create billing` once per repository, using a different name each time. Each project gets its own Neo4j database, invitations and MCP endpoint. [Host several projects on one service](docs/hosting.md#host-several-projects-on-one-service)
+
 ## How it works
 
 - **Save a decision with its source.** Record an explicit correction directly, or submit an excerpt for a worker to extract a proposed rule.

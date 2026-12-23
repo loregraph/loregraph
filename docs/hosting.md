@@ -81,53 +81,64 @@ stable actor ID.
 
 ### Host several projects on one service
 
-Give each repository a database and a project name such as `billing` or
-`platform`. An existing repository database can be mounted directly, including
-its saved memories, invitations, and personal tokens. When moving a
-single-project deployment to this mode, update its agents from `/mcp/` to
-`/projects/<name>/mcp/`.
+Run the CLI on the trusted host with Docker Compose installed. Give each
+repository a name using lowercase letters, digits and hyphens between words.
+Run these commands from the same directory. Ana will have access to billing only.
 
-1. Put the public URL and OIDC settings from the single-project example in
-   `/etc/loregraph/host.env`. Register one callback URL per project with your
-   identity provider, for example
-   `https://loregraph.example.com/projects/billing/auth/callback` and
-   `https://loregraph.example.com/projects/platform/auth/callback`.
-2. Create `billing.env` and `platform.env` next to `host.env`. In each file,
-   set `LOREGRAPH_NEO4J_URI`, `LOREGRAPH_NEO4J_DATABASE`,
-   `LOREGRAPH_NEO4J_USERNAME`, and `LOREGRAPH_NEO4J_PASSWORD` for that project's
-   database. Keep these settings out of the service's process environment,
-   where they would override values in both files.
-3. Create `/etc/loregraph/projects.toml`. Names use lowercase letters, digits,
-   and hyphens between words. Paths are relative to the manifest.
+```sh
+uv run loregraph project create billing
+uv run loregraph project create platform
+uv run loregraph project list
+uv run loregraph project invite billing ana@example.com
+```
 
-   ```toml
-   [projects]
-   billing = "billing.env"
-   platform = "platform.env"
-   ```
+Each `create` starts a separate Neo4j Community container with a persistent
+volume and two loopback ports, generates a password and initializes the schema.
+It saves the connection settings in a private file next to `.local/projects.toml`.
+Keep these files out of version control and back them up. Keep `LOREGRAPH_NEO4J_*`
+out of the host process environment so those variables cannot override a project's
+settings. To use another manifest, pass `--projects /etc/loregraph/projects.toml`
+to each command. The manifest uses paths relative to its own directory:
 
-4. Initialize each database and invite people to the projects they use.
-   These commands invite Ana to billing only.
+```toml
+[projects]
+billing = "billing.env"
+platform = "platform.env"
+```
 
-   ```sh
-   LOREGRAPH_ENV_FILE=/etc/loregraph/billing.env uv run loregraph schema init
-   LOREGRAPH_ENV_FILE=/etc/loregraph/platform.env uv run loregraph schema init
-   LOREGRAPH_ENV_FILE=/etc/loregraph/billing.env uv run loregraph auth invite ana@example.com
-   ```
+To bring an existing database onto the host, use its [Neo4j environment file](database.md#configuration):
 
-5. Start one web service behind your HTTPS proxy. Forward the full request
-   path, including `/projects/<name>`. Restart the service after changing the
-   manifest. Startup checks that every project points to a different database.
+```sh
+uv run loregraph project create catalog --env-file /etc/loregraph/catalog.env
+```
 
-   ```sh
-   LOREGRAPH_ENV_FILE=/etc/loregraph/host.env uv run --extra web loregraph auth serve --projects /etc/loregraph/projects.toml
-   ```
+This skips Docker, checks that the database belongs to no other project in
+the manifest and initializes any missing schema. Existing learnings,
+invitations and personal tokens remain in place. All configured databases
+must be reachable when adding a project.
 
-Use the same project environment file for maintenance, revocation, and both
-workers. For example, run the billing extraction worker with
-`LOREGRAPH_ENV_FILE=/etc/loregraph/billing.env uv run loregraph worker`. Run
-`loregraph consolidation worker` with that file for billing consolidation.
-Each worker processes its own database's queue.
+Put the public URL and OIDC settings from the single-project example in
+`/etc/loregraph/host.env`. Register one callback URL per project with your
+identity provider, for example `https://loregraph.example.com/projects/billing/auth/callback`.
+Forward the full request path through your HTTPS proxy. Start the service
+with the same manifest and restart it after adding projects:
+
+```sh
+LOREGRAPH_ENV_FILE=/etc/loregraph/host.env uv run --extra web loregraph auth serve --projects .local/projects.toml
+```
+
+When moving from a single project, update agents from `/mcp/` to
+`/projects/<name>/mcp/`. Invitations take effect without a restart.
+Use the project's environment file for maintenance and revocation, for example
+`LOREGRAPH_ENV_FILE=.local/billing.env uv run loregraph auth revoke ana@example.com`.
+
+`create` prints commands for optional workers. Run each in a separate process
+with that project's settings. Each worker processes only its database's queue.
+
+```sh
+LOREGRAPH_ENV_FILE=.local/billing.env uv run loregraph worker
+LOREGRAPH_ENV_FILE=.local/billing.env uv run loregraph consolidation worker
+```
 
 ### Connect an agent to a hosted project
 

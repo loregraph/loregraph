@@ -23,15 +23,18 @@ def _email(value: str) -> str:
     return value
 
 
+Email = Annotated[str, typer.Argument(callback=_email)]
+
+
 @app.command()
-def invite(email: Annotated[str, typer.Argument(callback=_email)]) -> None:
+def invite(email: Email) -> None:
     """Allow a verified work account to join by email."""
     run_command(lambda db: AuthStore(db).invite(email))
     typer.echo(f"Invited {email}. Send them the account URL for this project.")
 
 
 @app.command()
-def revoke(email: Annotated[str, typer.Argument(callback=_email)]) -> None:
+def revoke(email: Email) -> None:
     """Revoke a member's browser sessions and personal tokens."""
     if not run_command(lambda db: AuthStore(db).revoke(email)):
         typer.echo("No invitation matched that email.", err=True)
