@@ -38,7 +38,11 @@ fallbacks.
    For the same standing rule, add useful evidence or revise the existing
    learning. Create a new learning for a distinct decision. If a hook already
    captured the message, use its evidence or proposal and source ID.
-2. Use `remember` for explicit, supported guidance. With `revise`, supply the
+2. Use `remember` for explicit, supported guidance. Set `audience` to `personal`
+   for the current user's own preferences and `shared` for team guidance.
+   Only combine evidence for the same audience and personal owner. Skip personal
+   imports when you cannot establish the current user's identity.
+   With `revise`, supply the
    inspected `expected_revision` and keep still-relevant citations, conditions,
    limitations, annotations, and relationships. If the rule is an inference,
    use LoreGraph's proposal review workflow. Apply reviewed changes when the

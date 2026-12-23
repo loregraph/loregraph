@@ -7,6 +7,7 @@ from neo4j import AsyncManagedTransaction
 
 from loregraph.db import Database
 from loregraph.errors import LearningConflict, LearningNotFound
+from loregraph.learnings.audience import AUDIENCE_MATCH, AudienceFilter
 from loregraph.learnings.models import (
     ActiveLearning,
     LearningRelation,
@@ -111,14 +112,16 @@ async def attach_context(
                 "Use revisions to change a learning; links must target another learning."
             )
         result = await tx.run(
-            "UNWIND $refs AS ref "
+            "MATCH (source:Learning {id: $learning_id}) UNWIND $refs AS ref "
             "OPTIONAL MATCH (l:Learning {id: ref.learning_id})-[:HAS_REVISION]->(r:LearningRevision) "
             "WHERE r.number = ref.revision AND ("
             "($retain_supersession AND EXISTS { "
             "(:Learning {id: $learning_id})-[:HAS_REVISION]->(:LearningRevision)-[:SUPERSEDES]->(r) }) "
             "OR (l.current_revision = ref.revision AND l.status = $active "
             "AND NOT EXISTS { (:LearningRevision)-[:SUPERSEDES]->(r) })) "
-            "RETURN ref, r.id AS id",
+            "RETURN ref, r.id AS id, "
+            "coalesce(source.audience, 'shared') = coalesce(l.audience, 'shared') "
+            "AND (coalesce(l.audience, 'shared') = 'shared' OR l.created_by = source.created_by) AS same_audience",
             refs=[ref.model_dump(mode="json") for ref in refs],
             active=LearningStatus.ACTIVE.value,
             retain_supersession=relation == LearningRelation.SUPERSEDES,
@@ -131,6 +134,10 @@ async def attach_context(
                 raise LearningConflict(
                     f"Target {ref['learning_id']}@{ref['revision']} must be current, active, "
                     "and not superseded. Inspect it again."
+                )
+            if not target["same_audience"]:
+                raise LearningConflict(
+                    "Overrides must link shared learnings or one person's own preferences."
                 )
         if relation == LearningRelation.EXCEPTION_TO:
             query = (
@@ -153,11 +160,13 @@ async def active_rows(
     files: tuple[str, ...] | None = None,
     modules: tuple[str, ...] = (),
     *,
+    audience: AudienceFilter,
     learning_ids: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     result = await tx.run(
         "MATCH (l:Learning {status: $active})-[:HAS_REVISION]->(r:LearningRevision) "
         "WHERE r.number = l.current_revision AND ($learning_ids IS NULL OR l.id IN $learning_ids) "
+        f"AND {AUDIENCE_MATCH} "
         "AND ($all_scopes "
         "OR NOT EXISTS { (r)-[:APPLIES_TO]->() } "
         "OR EXISTS { MATCH (r)-[:APPLIES_TO]->(f:File) WHERE f.id IN $files } "
@@ -167,7 +176,8 @@ async def active_rows(
         "WITH l, r, collect(e.id) AS evidence_ids, "
         "sum(CASE WHEN type(link) = 'SUPPORTS' THEN 1 ELSE 0 END) AS supporting_sources, "
         "sum(CASE WHEN type(link) = 'CHALLENGES' THEN 1 ELSE 0 END) AS challenging_sources "
-        "RETURN l.id AS id, coalesce(r.primary_evidence_id, evidence_ids[0]) AS evidence_id, "
+        "RETURN l.id AS id, coalesce(l.audience, 'shared') AS audience, l.created_by AS created_by, "
+        "coalesce(r.primary_evidence_id, evidence_ids[0]) AS evidence_id, "
         "evidence_ids, supporting_sources, challenging_sources, "
         + REVISION_PROJECTION
         + " AS revision, "
@@ -181,6 +191,7 @@ async def active_rows(
         all_scopes=files is None,
         files=list(files or ()),
         modules=list(modules),
+        parameters=audience.parameters(),
     )
     return await result.data()
 
@@ -190,6 +201,8 @@ def active_learning(row: dict[str, Any]) -> ActiveLearning:
         {
             **row["revision"],
             "id": row["id"],
+            "audience": row["audience"],
+            "created_by": row["created_by"],
             "revision": row["revision"]["number"],
             "evidence_id": row["evidence_id"],
             "evidence_ids": row["evidence_ids"],

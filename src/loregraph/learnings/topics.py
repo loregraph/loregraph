@@ -2,13 +2,15 @@
 
 from typing import LiteralString
 from unicodedata import normalize
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from neo4j import AsyncManagedTransaction
 
+from loregraph.actors import Actor, record_actor
 from loregraph.db import Database
 from loregraph.errors import LearningConflict, LearningNotFound
-from loregraph.learnings.models import Topic, TopicAssignment, TopicInput
+from loregraph.learnings.audience import require_owner
+from loregraph.learnings.models import Audience, Topic, TopicAssignment, TopicInput
 
 TOPIC_PROJECTION: LiteralString = """COLLECT {
     MATCH (l)-[:ABOUT]->(t:Topic)
@@ -54,15 +56,24 @@ async def require_topics(tx: AsyncManagedTransaction, names: list[str]) -> list[
 
 
 async def update_topics(
-    tx: AsyncManagedTransaction, learning_id: str, request: TopicAssignment
+    tx: AsyncManagedTransaction,
+    learning_id: str,
+    request: TopicAssignment,
+    *,
+    actor: Actor | None,
 ) -> list[Topic]:
     """Update metadata while the caller holds the learning's write lock."""
     result = await tx.run(
         "MATCH (l:Learning {id: $id}) "
-        "RETURN [(l)-[:ABOUT]->(t:Topic) | t.name] AS topic_names",
+        "RETURN [(l)-[:ABOUT]->(t:Topic) | t.name] AS topic_names, "
+        "l.audience AS audience, l.created_by AS creator",
         id=learning_id,
     )
-    current = set((await result.single(strict=True))["topic_names"])
+    row = await result.single(strict=True)
+    if row["audience"] == Audience.PERSONAL:
+        require_owner(Audience.PERSONAL, UUID(row["creator"]), actor)
+        await record_actor(tx, actor)
+    current = set(row["topic_names"])
     desired = set(request.topic_names)
     expected = set(request.expected_topic_names)
     if current != desired and current != expected:

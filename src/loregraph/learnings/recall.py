@@ -5,6 +5,7 @@ from pathlib import PurePosixPath
 from neo4j import AsyncManagedTransaction
 
 from loregraph.learnings.annotations import matched_annotations
+from loregraph.learnings.audience import AudienceFilter
 from loregraph.learnings.models import (
     LearningRef,
     LearningRelation,
@@ -36,7 +37,9 @@ def _memberships(
     }
 
 
-async def recall(tx: AsyncManagedTransaction, request: RecallInput) -> RecallResult:
+async def recall(
+    tx: AsyncManagedTransaction, request: RecallInput, audience: AudienceFilter
+) -> RecallResult:
     modules = await read_modules(tx)
     memberships = _memberships(request.files, modules)
     matched_modules = tuple(
@@ -49,7 +52,7 @@ async def recall(tx: AsyncManagedTransaction, request: RecallInput) -> RecallRes
             }
         )
     )
-    rows = await active_rows(tx, request.files, matched_modules)
+    rows = await active_rows(tx, request.files, matched_modules, audience=audience)
     candidates = {
         LearningRef(
             learning_id=row["id"], revision=row["revision"]["number"]

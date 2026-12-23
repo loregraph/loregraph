@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   graphPath, isMissing, pluralize, useLastDefined, useResource, type Actor, type GraphPage, type Learning, type LearningPage, type LearningRef, type Module,
   type Navigate, type OpenGraph, type OpenRevision, type OpenTopic, type Rule, type Topic,
 } from "./api";
-import { Attribution } from "./Actors";
+import { Attribution, CurrentActorContext } from "./Actors";
 import { FilterIcon, SearchIcon } from "./Icons";
 import { LearningTopics } from "./LearningTopics";
 import { PreviewText, Prose } from "./Prose";
@@ -11,7 +11,7 @@ import { Badge, Citations, EntityList, RiskBadge, RuleBody, ScopeAssessments, sc
 import { BlankState, ErrorNotice } from "./States";
 import "./styles/learnings.css";
 
-export const learningFilters = ["q", "file", "module", "risk", "tag", "status", "repository", "creator", "topic", "offset"] as const;
+export const learningFilters = ["q", "file", "module", "risk", "tag", "status", "repository", "audience", "creator", "topic", "offset"] as const;
 export const clearedFilters = Object.fromEntries(learningFilters.map((field) => [field, null]));
 
 /** Counts the URL filters that narrow the list beyond active learnings. Paging never counts. */
@@ -27,6 +27,8 @@ function FilterBar({ params, navigate, modules, actors, topics }: {
   params: URLSearchParams; navigate: Navigate; modules?: Module[]; actors: Actor[]; topics: Topic[];
 }) {
   const module = params.get("module");
+  const me = useContext(CurrentActorContext);
+  const [audience, setAudience] = useState(params.get("audience") ?? "");
   const selectedCreator = params.get("creator");
   const moduleOptions = Array.from(new Set([...(modules ?? []).map(({ name }) => name), ...(module ? [module] : [])]));
   const unnamedCreator = selectedCreator && selectedCreator !== "unknown" && !actors.some(({ id }) => id === selectedCreator);
@@ -48,6 +50,7 @@ function FilterBar({ params, navigate, modules, actors, topics }: {
   }
   return <form className="filters" aria-label="Filter learnings" onSubmit={submit} onReset={() => {
     setStatus("active");
+    setAudience("");
     navigate(clearedFilters);
   }}>
     <div className="filter-search">
@@ -93,11 +96,22 @@ function FilterBar({ params, navigate, modules, actors, topics }: {
             <option value="active">Active</option><option value="retired">Retired</option><option value="superseded">Superseded</option><option value="all">All states</option>
           </select>
         </label>
+        <label>Audience
+          <select name="audience" value={audience} onChange={(event) => setAudience(event.target.value)}>
+            <option value="">All audiences</option>
+            <option value="shared">Shared</option>
+            <option value="mine" disabled={!me}>My preferences</option>
+            <option value="personal">Personal preferences</option>
+          </select>
+        </label>
         <label>Creator
-          <select name="creator" aria-label="Creator" defaultValue={params.get("creator") ?? ""}>
-            <option value="">Any creator</option><option value="unknown">Unknown</option>
-            {actors.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-            {unnamedCreator && <option value={selectedCreator}>Unknown actor</option>}
+          <select key={audience === "mine" ? "mine" : "creator"} name="creator" aria-label="Creator"
+            disabled={audience === "mine"} defaultValue={audience === "mine" ? "" : selectedCreator ?? ""}>
+            {audience === "mine" ? <option value="">{me?.name ?? "Me"}</option> : <>
+              <option value="">Any creator</option><option value="unknown">Unknown</option>
+              {actors.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              {unnamedCreator && <option value={selectedCreator}>Unknown actor</option>}
+            </>}
           </select>
         </label>
         {topics.length > 0 && <label>Topic
@@ -176,6 +190,7 @@ function LearningDetail({ identifier, pin, version, openGraph, openRevision, ope
   openTopic: OpenTopic; navigate: Navigate; topics: Topic[]; refresh: () => void;
 }) {
   const result = useResource<Learning>("/learnings/" + encodeURIComponent(identifier), version);
+  const me = useContext(CurrentActorContext);
   const loaded = result.data;
   const ready = useMemo(() => loaded && { learning: loaded, pin }, [loaded, pin]);
   // While the next learning loads, keep the previous one and the revision it showed.
@@ -199,6 +214,7 @@ function LearningDetail({ identifier, pin, version, openGraph, openRevision, ope
     actions={<button onClick={refresh}>Try again</button>}>{result.error}</BlankState>;
   if (!shown) return <main className="learning-detail" aria-label="Learning detail"><p className="muted">Loading learning...</p></main>;
   const { learning } = shown;
+  const readOnly = learning.audience === "personal" && me?.id !== learning.created_by;
   const revision = learning.revisions.find(({ number }) => number === (shown.pin ? Number(shown.pin) : learning.current_revision));
   if (!revision) return <BlankState title="Revision not found" actions={<button className="primary"
     onClick={() => openRevision({ learning_id: learning.id, revision: learning.current_revision })}>Open current revision</button>}>
@@ -216,6 +232,7 @@ function LearningDetail({ identifier, pin, version, openGraph, openRevision, ope
       <div className="detail-toolbar">
         <div className="metadata">
           <Badge value={status} />
+          <Badge value={learning.audience} />
           {risks.map((risk) => <RiskBadge key={risk} risk={risk} />)}
           {tags.map((tag) => <Badge key={tag} value={tag} />)}
           <span className="id-label" title={learning.id}>ID <span className="source-id">{learning.id.slice(0, 8)}</span></span>
@@ -247,12 +264,13 @@ function LearningDetail({ identifier, pin, version, openGraph, openRevision, ope
       </div>}
       <div className="detail-meta">
         <Attribution action="Created" id={learning.created_by} at={learning.created_at} />
+        {readOnly && <span className="muted">Only the creator can edit this preference.</span>}
         {learning.revisions.length > 1 && <Attribution action="Revision saved" id={revision.created_by} at={revision.created_at} />}
       </div>
     </section>
     <LearningConnections key={revision.id} pin={learningRef} rule={revision} {...{ version, openGraph, openRevision }}
       learningTopics={<LearningTopics learningId={learning.id} assigned={learning.topics ?? []}
-        available={topics} {...{ openTopic, refresh }} />} />
+        available={readOnly ? [] : topics} {...{ openTopic, refresh }} />} />
     <section className="detail-section" aria-labelledby="evidence-title">
       <div className="section-heading">
         <h3 id="evidence-title">Source evidence</h3>
@@ -316,8 +334,9 @@ export function Explorer({ params, navigate, openGraph, openRevision, openTopic,
           {page.items.map((item) => <button className="result-card" key={item.id}
             aria-current={identifier === item.id ? "true" : undefined}
             onClick={() => openRevision({ learning_id: item.id, revision: item.revision })}>
-            {(showStatus || item.risks.length > 0 || item.tags.length > 0) && <span className="metadata">
+            {(showStatus || item.audience === "personal" || item.risks.length > 0 || item.tags.length > 0) && <span className="metadata">
               {showStatus && <Badge value={item.status} />}
+              {item.audience === "personal" && <><Badge value="personal" /><Attribution action="Created" id={item.created_by} /></>}
               {item.risks.map((risk) => <RiskBadge key={risk} risk={risk} />)}
               {item.tags.map((tag) => <Badge key={tag} value={tag} />)}
             </span>}

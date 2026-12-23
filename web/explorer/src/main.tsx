@@ -6,7 +6,7 @@ import "./styles/content.css";
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { useResource, type Actor, type Module, type Navigate, type OpenGraph, type OpenRevision, type OpenTopic, type Topic } from "./api";
-import { ActorsContext } from "./Actors";
+import { ActorsContext, CurrentActorContext } from "./Actors";
 import { LogoMark } from "./Icons";
 import { clearedFilters, Explorer } from "./Learnings";
 import { Reviews } from "./Reviews";
@@ -135,7 +135,9 @@ function App() {
         </nav>
       </div>
     </header>
-    <div className="page"><ErrorBoundary key={unknownView ? "missing" : view}>{page}</ErrorBoundary></div>
+    <CurrentActorContext.Provider value={me.data ?? null}>
+      <div className="page"><ErrorBoundary key={unknownView ? "missing" : view}>{page}</ErrorBoundary></div>
+    </CurrentActorContext.Provider>
   </ActorsContext.Provider>;
 }
 

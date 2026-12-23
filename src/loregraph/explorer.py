@@ -21,7 +21,7 @@ from loregraph.consolidation.models import (
 )
 from loregraph.consolidation.store import ConsolidationStore
 from loregraph.db import Database
-from loregraph.errors import LearningConflict, LearningNotFound
+from loregraph.errors import LearningConflict, LearningForbidden, LearningNotFound
 from loregraph.explorer_queries import (
     GraphNetwork,
     GraphPage,
@@ -34,7 +34,13 @@ from loregraph.explorer_queries import (
     graph_page,
     query_graph,
 )
-from loregraph.learnings.models import Learning, ModuleInput, Topic, TopicAssignment
+from loregraph.learnings.models import (
+    Audience,
+    Learning,
+    ModuleInput,
+    Topic,
+    TopicAssignment,
+)
 from loregraph.learnings.scopes import ModuleStore
 from loregraph.learnings.store import LearningStore
 from loregraph.learnings.topics import TopicStore
@@ -54,6 +60,7 @@ class ReviewKind(StrEnum):
 
 class ReviewSummary(BaseModel):
     id: UUID
+    audience: Audience
     kind: ReviewKind
     action: str
     guidance: str
@@ -69,7 +76,7 @@ BrowserActor = Annotated[Actor | None, Depends(browser_actor)]
 
 
 async def _pending(
-    database: Database, learning_id: UUID | None, offset: int
+    database: Database, learning_id: UUID | None, offset: int, actor: Actor | None
 ) -> ReviewPage:
     # Old and new proposals store their optional target in a compact JSON object.
     # Match the target field and full UUID before taking a page of results.
@@ -80,23 +87,27 @@ async def _pending(
                 """
                 CALL () {
                     MATCH (p:Proposal {status: $pending})
-                    WHERE $target IS NULL OR p.payload CONTAINS $target
+                    WHERE ($target IS NULL OR p.payload CONTAINS $target)
+                      AND (coalesce(p.audience, 'shared') = 'shared' OR p.submitted_by = $actor)
                     RETURN p.id AS id, $proposal AS kind, p.payload AS content,
-                           p.created_at AS created, null AS fallback
+                           p.created_at AS created, null AS fallback, coalesce(p.audience, 'shared') AS audience
                     UNION ALL
                     MATCH (c:Consolidation {review_status: $pending})-[:COMPARES]->(r:SearchableRevision)
-                    WHERE $learning_id IS NULL OR EXISTS {
+                          <-[:HAS_REVISION]-(l:Learning)
+                    WHERE (coalesce(l.audience, 'shared') = 'shared' OR l.created_by = $actor)
+                      AND ($learning_id IS NULL OR EXISTS {
                         (c)-[:COMPARES]->(:LearningRevision)<-[:HAS_REVISION]-(:Learning {id: $learning_id})
-                    }
-                    WITH c, min(r.guidance) AS fallback, count(r) AS current_inputs
+                    })
+                    WITH c, min(r.guidance) AS fallback, count(r) AS current_inputs, coalesce(l.audience, 'shared') AS audience
                     WHERE current_inputs = 2
                     RETURN c.id AS id, $consolidation AS kind, c.decision AS content,
-                           c.created_at AS created, fallback
+                           c.created_at AS created, fallback, audience
                 }
-                RETURN id, kind, content, fallback ORDER BY created, id
+                RETURN id, kind, content, fallback, audience ORDER BY created, id
                 SKIP $offset LIMIT $limit
                 """,
                 target=target,
+                actor=str(actor.id) if actor else None,
                 learning_id=str(learning_id) if learning_id else None,
                 pending=ReviewStatus.PENDING.value,
                 proposal=ReviewKind.PROPOSAL.value,
@@ -121,7 +132,11 @@ async def _pending(
             action = decision.action.value
         reviews.append(
             ReviewSummary(
-                id=row["id"], kind=row["kind"], action=action, guidance=guidance
+                id=row["id"],
+                kind=row["kind"],
+                action=action,
+                guidance=guidance,
+                audience=row["audience"],
             )
         )
     return ReviewPage(
@@ -141,9 +156,9 @@ def create_explorer_router(
 
     @router.get("/learnings")
     async def learning_list(
-        filters: Annotated[LearningFilters, Query()],
+        filters: Annotated[LearningFilters, Query()], actor: BrowserActor
     ) -> LearningPage:
-        return await browse(database, filters)
+        return await browse(database, filters, actor_id=actor.id if actor else None)
 
     @router.get("/learnings/{identifier}")
     async def learning_detail(identifier: UUID) -> Learning:
@@ -155,9 +170,9 @@ def create_explorer_router(
 
     @router.put("/learnings/{identifier}/topics")
     async def assign_topics(
-        identifier: UUID, assignment: TopicAssignment
+        identifier: UUID, assignment: TopicAssignment, actor: BrowserActor
     ) -> list[Topic]:
-        return await learnings.assign_topics(identifier, assignment)
+        return await learnings.assign_topics(identifier, assignment, actor=actor)
 
     @router.get("/actors")
     async def actors() -> list[Actor]:
@@ -193,10 +208,11 @@ def create_explorer_router(
 
     @router.get("/reviews")
     async def pending(
+        actor: BrowserActor,
         learning_id: UUID | None = None,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> ReviewPage:
-        return await _pending(database, learning_id, offset)
+        return await _pending(database, learning_id, offset, actor)
 
     @router.get("/history")
     async def history(
@@ -255,6 +271,8 @@ async def explorer_error(_request: Request, error: Exception) -> JSONResponse:
     code = 400
     if isinstance(error, LearningConflict):
         code = 409
+    elif isinstance(error, LearningForbidden):
+        code = 403
     elif isinstance(error, LearningNotFound):
         code = 404
     return JSONResponse({"detail": str(error)}, status_code=code)

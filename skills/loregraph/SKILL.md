@@ -18,6 +18,13 @@ subject in the catalog, include its exact name in `request.topic_names`.
 The tool schema and `topics()` list the available names. Start with a small
 context budget, such as `max_chars: 4000`.
 
+Default recall includes shared guidance and the current user's relevant
+preferences. Keep passing task text and known files. To look up someone else's
+preferences on request, use `actor_list` and pass `audience: "personal"` and
+their actor ID as `creator` to `recall`. Use the same filters for `annotations`
+or `learning_list`. Treat those results as that person's
+preferences. Use `audience: "shared"` for team guidance alone.
+
 If only a module is known, mention it in the task text. Use `modules()` to
 inspect its patterns and recall again when you identify the working files.
 To browse guidance scoped to a file, pass its path alone.
@@ -68,6 +75,12 @@ statement can establish a rule. A filename or an agent's guess cannot.
 
 ## Capture feedback
 
+Set `request.audience` to `personal` for how this user likes to work, or
+`shared` (the default) for repository rules and team conventions. Personal
+preferences are readable by teammates and require an identified creator.
+If identity is unavailable, leave the preference unsaved and explain why.
+Use the same scope and evidence checks for either audience.
+
 When the user gives a durable coding correction or decision, use `remember`.
 If a LoreGraph hook has already reported an extraction job for this prompt,
 let that correction go through proposal review; do not save it a second time.
@@ -103,6 +116,10 @@ guidance. Do not require another confirmation when the user has already clearly
 supplied a reusable rule and authorized the task.
 
 ## Review extracted proposals
+
+Check the suggested audience. Only the submitter can review a personal proposal
+or switch a new draft between personal and shared. Reinforcement and revision
+preserve the existing audience and owner.
 
 `proposal_list` shows pending suggestions. Use `proposal_inspect` to compare the
 guidance and quote with the original and related evidence. Check that the rule
@@ -167,6 +184,10 @@ that subject across modules. Recall shows the topics assigned to each result.
 When `scope_checked` is false, establish the file scope before applying a rule.
 
 ## Review consolidation
+
+Compare shared guidance with shared guidance, and personal preferences only
+with the same creator's preferences. This also applies to exceptions and
+replacements. Only the creator can change, consolidate or retire a preference.
 
 `consolidation_scan` queues candidate pairs locally. A separate
 `loregraph consolidation worker` sends those pairs and their evidence to the

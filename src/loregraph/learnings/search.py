@@ -11,7 +11,9 @@ from neo4j import AsyncManagedTransaction
 
 from loregraph.embeddings import MODEL, Embedder, search_text
 from loregraph.errors import LearningError
+from loregraph.learnings.audience import AUDIENCE_MATCH, AudienceFilter
 from loregraph.learnings.models import (
+    Audience,
     LearningRelation,
     LearningStatus,
     RecalledConflict,
@@ -75,59 +77,102 @@ def fulltext_terms(text: str) -> str:
     return " OR ".join(f'"{word}"' for word in list(words)[:MAX_QUERY_TERMS])
 
 
+async def _index_hits(
+    tx: AsyncManagedTransaction,
+    search: LiteralString,
+    limit: int,
+    audience: AudienceFilter,
+    **parameters: Any,
+) -> list[tuple[UUID, float]]:
+    # SEARCH applies its limit before joining the learning's owner. Widen the
+    # window only when other people's preferences displaced eligible matches.
+    window = limit
+    while True:
+        result = await tx.run(
+            "MATCH (r:SearchableRevision) "
+            + search
+            + "MATCH (l:Learning)-[:HAS_REVISION]->(r) "
+            f"RETURN CASE WHEN {AUDIENCE_MATCH} THEN l.id END AS id, score "
+            "ORDER BY score DESC, id",
+            parameters=audience.parameters(),
+            window=window,
+            **parameters,
+        )
+        matches: list[tuple[UUID, float]] = []
+        count = 0
+        async for row in result:
+            count += 1
+            if row["id"]:
+                matches.append((UUID(row["id"]), row["score"]))
+                if len(matches) == limit:
+                    await result.consume()
+                    return matches
+        if count < window:
+            return matches
+        window *= 2
+
+
 async def search_hits(
     tx: AsyncManagedTransaction,
     query: str,
     vector: list[float],
     limit: int,
+    audience: AudienceFilter,
     eligible_ids: list[str] | None = None,
 ) -> dict[RetrievalChannel, list[tuple[UUID, float]]]:
     lexical = fulltext_terms(query)
     hits: dict[RetrievalChannel, list[tuple[UUID, float]]] = {}
     if eligible_ids == []:
         return hits
+    if eligible_ids is None and audience.shared:
+        if lexical:
+            hits[RetrievalChannel.KEYWORD] = await _index_hits(
+                tx,
+                "SEARCH r IN (FULLTEXT INDEX loregraph_learning_text FOR $terms LIMIT $window) SCORE AS score ",
+                limit,
+                audience,
+                terms=lexical,
+            )
+        hits[RetrievalChannel.VECTOR] = await _index_hits(
+            tx,
+            "SEARCH r IN (VECTOR INDEX loregraph_learning_vector FOR $vector LIMIT $window) SCORE AS score "
+            "WHERE r.embedding_model = $model AND score >= $min_score ",
+            limit,
+            audience,
+            vector=vector,
+            model=MODEL,
+            min_score=MIN_VECTOR_SCORE,
+        )
+        return hits
     if lexical:
-        if eligible_ids is None:
-            keyword_query = (
-                "MATCH (r:SearchableRevision) "
-                "SEARCH r IN (FULLTEXT INDEX loregraph_learning_text FOR $terms LIMIT $limit) SCORE AS score "
-                "MATCH (l:Learning)-[:HAS_REVISION]->(r) "
-            )
-        else:
-            keyword_query = (
-                FULLTEXT_CANDIDATES
-                + "MATCH (l:Learning)-[:HAS_REVISION]->(r) WHERE l.id IN $ids "
-            )
         result = await tx.run(
-            keyword_query
-            + "RETURN l.id AS id, score ORDER BY score DESC, id LIMIT $limit",
+            FULLTEXT_CANDIDATES + "MATCH (l:Learning)-[:HAS_REVISION]->(r) "
+            f"WHERE {AUDIENCE_MATCH} AND ($ids IS NULL OR l.id IN $ids) "
+            "RETURN l.id AS id, score ORDER BY score DESC, id LIMIT $limit",
             terms=lexical,
             limit=limit,
             ids=eligible_ids,
+            parameters=audience.parameters(),
         )
         hits[RetrievalChannel.KEYWORD] = [
             (UUID(row["id"]), row["score"]) for row in await result.data()
         ]
-    if eligible_ids is None:
-        vector_query = (
-            "MATCH (r:SearchableRevision) "
-            "SEARCH r IN (VECTOR INDEX loregraph_learning_vector FOR $vector LIMIT $limit) SCORE AS score "
-            "WHERE r.embedding_model = $model AND score >= $min_score "
-            "MATCH (l:Learning)-[:HAS_REVISION]->(r) "
-        )
-    else:
-        vector_query = (
-            "UNWIND $ids AS id MATCH (l:Learning {id: id})-[:HAS_REVISION]->(r:SearchableRevision) "
-            "WHERE r.embedding_model = $model "
-            "WITH l, vector.similarity.cosine(r.embedding, $vector) AS score WHERE score >= $min_score "
-        )
+    scope = (
+        "UNWIND $ids AS id MATCH (l:Learning {id: id}) "
+        if eligible_ids is not None
+        else "MATCH (l:Learning {created_by: $personal_creator, audience: 'personal'}) "
+    )
     result = await tx.run(
-        vector_query + "RETURN l.id AS id, score ORDER BY score DESC, id LIMIT $limit",
+        scope + "MATCH (l)-[:HAS_REVISION]->(r:SearchableRevision) "
+        f"WHERE {AUDIENCE_MATCH} AND r.embedding_model = $model "
+        "WITH l, vector.similarity.cosine(r.embedding, $vector) AS score WHERE score >= $min_score "
+        "RETURN l.id AS id, score ORDER BY score DESC, id LIMIT $limit",
         vector=vector,
         limit=limit,
         model=MODEL,
         ids=eligible_ids,
         min_score=MIN_VECTOR_SCORE,
+        parameters=audience.parameters(),
     )
     hits[RetrievalChannel.VECTOR] = [
         (UUID(row["id"]), row["score"]) for row in await result.data()
@@ -140,16 +185,19 @@ async def topic_hits(
     names: tuple[str, ...],
     limit: int,
     eligible_ids: list[str] | None,
+    audience: AudienceFilter,
 ) -> list[tuple[UUID, float]]:
     topics = await require_topics(tx, list(names))
     result = await tx.run(
         "UNWIND $topics AS id "
         "MATCH (t:Topic {id: id})<-[:ABOUT]-(l:Learning)-[:HAS_REVISION]->(r:SearchableRevision) "
         "WHERE r.number = l.current_revision AND ($ids IS NULL OR l.id IN $ids) "
+        f"AND {AUDIENCE_MATCH} "
         "RETURN l.id AS id, count(DISTINCT t) AS score ORDER BY score DESC, id LIMIT $limit",
         topics=[str(topic.id) for topic in topics],
         ids=eligible_ids,
         limit=limit,
+        parameters=audience.parameters(),
     )
     return [(UUID(row["id"]), float(row["score"])) for row in await result.data()]
 
@@ -200,9 +248,10 @@ def _scope_score(match: ScopeMatch) -> float:
     return 2.0 + depth / (depth + 1)
 
 
-def _task_relevant_files(
+def _match_task(
     result: RecallResult, query: str, vector_hits: list[tuple[UUID, float]]
 ) -> set[str]:
+    """Keep task-specific preferences and find files with complementary guidance."""
     strong = {key for key, score in vector_hits if score >= MIN_SCOPED_TASK_SCORE}
     # An exact search phrase or an explicitly named code symbol can also
     # identify the task, including on revisions awaiting an index rebuild.
@@ -210,19 +259,35 @@ def _task_relevant_files(
     wording = re.compile(
         r"(?<!\w)(?:" + "|".join(map(re.escape, literals)) + r")(?!\w)", re.I
     )
-    relevant = {
-        match.file
-        for match in result.suppressed
-        if match.relation == LearningRelation.EXCEPTION_TO
-        and match.learning.learning_id in strong
-    }
+    relevant = set()
+    matched = set()
+    for match in result.suppressed:
+        if (
+            match.relation == LearningRelation.EXCEPTION_TO
+            and match.learning.learning_id in strong
+        ):
+            relevant.add(match.file)
+            matched.update(ref.learning_id for ref in match.by)
     for item in result.learnings:
         if item.id in strong or wording.search(
             search_text(
                 item.guidance, item.rationale, item.applicability, item.limitation
             )
         ):
+            matched.add(item.id)
             relevant.update(match.file for match in item.matches)
+    # Shared rules may complement another match on the same file. A personal
+    # preference needs its own match, even when it shares a topic or file.
+    result.learnings = [
+        item
+        for item in result.learnings
+        if item.audience == Audience.SHARED or item.id in matched
+    ]
+    result.annotations = [
+        item
+        for item in result.annotations
+        if item.audience == Audience.SHARED or item.learning.learning_id in matched
+    ]
     return relevant
 
 
@@ -284,19 +349,19 @@ async def hybrid_recall(
     tx: AsyncManagedTransaction,
     request: RecallInput,
     vector: list[float] | None,
+    audience: AudienceFilter,
 ) -> RecallResult:
     rankings: dict[RetrievalChannel, list[tuple[UUID, float]]] = {}
-    result = await graph_recall(tx, request) if request.files else None
-    eligible_ids = (
-        [str(item.id) for item in result.learnings] if result is not None else None
-    )
+    result = await graph_recall(tx, request, audience) if request.files else None
     candidate_limit = max(
         MIN_SEARCH_CANDIDATES, request.limit * SEARCH_CANDIDATES_PER_RESULT
     )
     task_files: set[str] | None = None
     if request.query is not None and vector is not None:
         if result is None:
-            rankings = await search_hits(tx, request.query, vector, candidate_limit)
+            rankings = await search_hits(
+                tx, request.query, vector, candidate_limit, audience
+            )
         else:
             eligible = {item.id for item in result.learnings}
             # A query can describe a base rule in a file where an exception
@@ -308,11 +373,12 @@ async def hybrid_recall(
             }
             ids_to_score = sorted(str(key) for key in eligible | overridden)
             hits = await search_hits(
-                tx, request.query, vector, len(ids_to_score), ids_to_score
+                tx, request.query, vector, len(ids_to_score), audience, ids_to_score
             )
-            task_files = _task_relevant_files(
+            task_files = _match_task(
                 result, request.query, hits.get(RetrievalChannel.VECTOR, [])
             )
+            eligible = {item.id for item in result.learnings}
             rankings = {
                 channel: [(key, score) for key, score in values if key in eligible][
                     :candidate_limit
@@ -320,8 +386,11 @@ async def hybrid_recall(
                 for channel, values in hits.items()
             }
     if request.topic_names:
+        eligible_ids = (
+            [str(item.id) for item in result.learnings] if result is not None else None
+        )
         rankings[RetrievalChannel.TOPIC] = await topic_hits(
-            tx, request.topic_names, candidate_limit, eligible_ids
+            tx, request.topic_names, candidate_limit, eligible_ids, audience
         )
     if result is not None:
         specificity = {
@@ -342,7 +411,7 @@ async def hybrid_recall(
         ids = sorted(
             {str(learning_id) for hits in rankings.values() for learning_id, _ in hits}
         )
-        rows = await active_rows(tx, learning_ids=ids) if ids else []
+        rows = await active_rows(tx, audience=audience, learning_ids=ids) if ids else []
         candidates = [
             RecalledLearning(**active_learning(row).model_dump(), matches=[])
             for row in rows
@@ -351,6 +420,10 @@ async def hybrid_recall(
         result = RecallResult(
             files=(), learnings=candidates, suppressed=[], scope_checked=False
         )
+        if request.query and audience.personal_creator:
+            _match_task(
+                result, request.query, rankings.get(RetrievalChannel.VECTOR, [])
+            )
     result.learnings = rank_candidates(
         result.learnings, rankings, explain=request.explain
     )
@@ -358,8 +431,10 @@ async def hybrid_recall(
     rows = await (
         await tx.run(
             "MATCH (c:Consolidation {unresolved: true})-[:COMPARES]->(r:SearchableRevision)<-[:HAS_REVISION]-(l:Learning) "
-            "WITH c, collect({id: l.id, guidance: r.guidance}) AS claims WHERE size(claims) = 2 "
-            "RETURN c.id AS id, c.inputs AS inputs, c.decision AS decision, claims"
+            f"WHERE {AUDIENCE_MATCH} "
+            "WITH c, coalesce(l.audience, 'shared') AS audience, collect({id: l.id, guidance: r.guidance}) AS claims WHERE size(claims) = 2 "
+            "RETURN c.id AS id, c.inputs AS inputs, c.decision AS decision, claims, audience",
+            parameters=audience.parameters(),
         )
     ).data()
     for row in rows:
@@ -378,6 +453,7 @@ async def hybrid_recall(
         inputs = json.loads(row["inputs"])
         result.conflicts.append(
             RecalledConflict(
+                audience=row["audience"],
                 id=row["id"],
                 inputs=inputs,
                 reason=json.loads(row["decision"])["reason"],

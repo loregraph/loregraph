@@ -39,8 +39,11 @@ outside the checkout.
 - **Learnings** searches active guidance, conditions, reasons, and limits
   using recall's full-text index and matches exact topic names. Browse without a
   search term to see retired and superseded rules. Filter by exact file scope,
-  module, topic, risk, scope tag, lifecycle, or creator. Choose **Unknown** for
-  older learnings without attribution.
+  module, topic, risk, scope tag, lifecycle, audience or creator. **All audiences**
+  includes everyone's preferences. Choose **Shared** for team guidance or **My
+  preferences** for your own. To see a teammate's preferences, select **Personal
+  preferences** and their name under **Creator**. Choose **Unknown** for older
+  learnings without attribution. Only the creator can edit a preference's topics.
 - Open a learning to read its guidance and evidence. **Related** lists the
   selected revision's files, modules, scope assessments, and linked learnings.
   Click a file or module to find other learnings connected to it. **Copy link**
@@ -67,6 +70,9 @@ outside the checkout.
   ![Graph: the selected receipt rule linked to its review, module and topic, among other rules, files and evidence, with a legend of node colors](images/repository-graph.png)
 
 - **Review queue** shows pending extraction proposals and consolidations.
+  You see shared items and your own personal items. For a new learning you
+  submitted, use **Edit proposal** to correct the audience before acceptance.
+  A link to someone else's personal review opens read-only.
   Open a consolidation to compare **Candidate A** and **Candidate B** with the
   **Proposed result**. Each card explains what would change and links to the
   pinned rule and its evidence. **Edit wording** saves a draft before approval. **Accept**

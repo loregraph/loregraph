@@ -299,6 +299,11 @@ export interface components {
          * @enum {string}
          */
         ActorKind: "local" | "verified_person" | "service";
+        /**
+         * Audience
+         * @enum {string}
+         */
+        Audience: "shared" | "personal";
         /** Consolidation */
         Consolidation: {
             /**
@@ -740,6 +745,8 @@ export interface components {
              * @description Learning ID; it stays the same across revisions.
              */
             id: string;
+            /** @default shared */
+            audience: components["schemas"]["Audience"];
             /** @description active learnings can be recalled; retired ones remain only for history. */
             status: components["schemas"]["LearningStatus"];
             /**
@@ -928,6 +935,9 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            audience: components["schemas"]["Audience"];
+            /** Created By */
+            created_by: string | null;
             /** Revision */
             revision: number;
             /** Guidance */
@@ -1103,6 +1113,11 @@ export interface components {
              */
             annotations: components["schemas"]["ScopeAnnotation"][];
             /**
+             * @description Shared repository guidance or a personal preference of the submitter. Preserve the target's audience.
+             * @default shared
+             */
+            audience: components["schemas"]["Audience"];
+            /**
              * Quote
              * @description Verbatim passage from the proposal's own evidence that supports or challenges the guidance.
              */
@@ -1176,6 +1191,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            audience: components["schemas"]["Audience"];
             kind: components["schemas"]["ReviewKind"];
             /** Action */
             action: string;
@@ -1230,6 +1246,10 @@ export interface components {
         ScopeTag: "high_volume" | "shared_infrastructure" | "concurrency_sensitive" | "security_boundary" | "compatibility_boundary" | "generated";
         /** SynthesisLearning */
         SynthesisLearning: {
+            /** @default shared */
+            audience: components["schemas"]["Audience"];
+            /** Created By */
+            created_by?: string | null;
             /** @description The learning revision being compared. */
             target: components["schemas"]["LearningRef"];
             /** @description That revision's guidance, scope, and evidence. */
@@ -1302,6 +1322,7 @@ export interface operations {
                 /** @description Only include learnings about this topic. */
                 topic?: string | null;
                 creator?: string | components["schemas"]["CreatorFilter"] | null;
+                audience?: components["schemas"]["Audience"] | "mine" | null;
                 status?: components["schemas"]["Lifecycle"];
                 offset?: number;
             };

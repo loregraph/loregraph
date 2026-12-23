@@ -76,6 +76,7 @@ async def refresh_target_annotations(
     result = await tx.run(
         targets
         + "OPTIONAL MATCH (r:SearchableRevision)-[:HAS_ANNOTATION]->(a:ScopeAnnotation)-[:APPLIES_TO]->(t) "
+        "WHERE NOT EXISTS { (:Learning {audience: 'personal'})-[:HAS_REVISION]->(r) } "
         "WITH t, collect(a) AS annotations, collect(DISTINCT r.id) AS sources "
         "SET t.annotation_revision_ids = sources, "
         "t.risk_level = CASE WHEN any(a IN annotations WHERE a.risk_level = $high) THEN $high "
@@ -122,6 +123,8 @@ def matched_annotations(
                             learning_id=learning.id, revision=learning.revision
                         ),
                         guidance=learning.guidance,
+                        audience=learning.audience,
+                        created_by=learning.created_by,
                         matches=matches,
                     )
                 )

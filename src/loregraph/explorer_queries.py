@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from enum import StrEnum
-from typing import Annotated, Any, LiteralString, cast
+from typing import Annotated, Any, Literal, LiteralString, cast
 from uuid import UUID
 
 from neo4j import AsyncSession, AsyncTransaction
@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from loregraph.db import Database
 from loregraph.errors import LearningError, LearningNotFound
 from loregraph.learnings.models import (
+    Audience,
     LearningRef,
     LearningStatus,
     RiskLevel,
@@ -49,12 +50,15 @@ class LearningFilters(BaseModel):
         default=None, description="Only include learnings about this topic."
     )
     creator: UUID | CreatorFilter | None = None
+    audience: Audience | Literal["mine"] | None = None
     status: Lifecycle = Lifecycle.ACTIVE
     offset: int = Field(default=0, ge=0)
 
 
 class LearningSummary(BaseModel):
     id: UUID
+    audience: Audience
+    created_by: UUID | None
     revision: int
     guidance: str
     applicability: str | None
@@ -181,6 +185,8 @@ WHERE ($status = $all OR status = $status)
     (r)-[:HAS_ANNOTATION]->(:ScopeAnnotation)-[:APPLIES_TO]->(:Module {id: $module})
   })
   AND ($creator IS NULL OR ($creator = $unknown AND l.created_by IS NULL) OR l.created_by = $creator)
+  AND ($audience IS NULL OR coalesce(l.audience, 'shared') = $audience
+       OR ($audience = 'mine' AND l.audience = 'personal' AND l.created_by = $actor_id))
   AND ($topic IS NULL OR EXISTS { (l)-[:ABOUT]->(:Topic {id: $topic}) })
   AND (NOT $repository OR (size(files) = 0 AND size(modules) = 0))
   AND (($risk IS NULL AND $tag IS NULL) OR EXISTS {
@@ -191,7 +197,7 @@ WHERE ($status = $all OR status = $status)
       AND ($module IS NULL OR EXISTS { (a)-[:APPLIES_TO]->(:Module {id: $module}) })
   })
 RETURN l.id AS id, r.number AS revision, r.guidance AS guidance, r.applicability AS applicability,
-       files, modules, status,
+       files, modules, status, coalesce(l.audience, 'shared') AS audience, l.created_by AS created_by,
        [(l)-[:ABOUT]->(t:Topic) | t {.id, .name, .description}] AS topics,
        [(r)-[:HAS_ANNOTATION]->(a:ScopeAnnotation) WHERE a.risk_level IS NOT NULL | a.risk_level] AS risks,
        [(r)-[:HAS_ANNOTATION]->(a:ScopeAnnotation) | a.tags] AS annotation_tags
@@ -204,7 +210,9 @@ _LIST_SIZE = 25
 _NEIGHBORS_SIZE = 39
 
 
-async def browse(database: Database, filters: LearningFilters) -> LearningPage:
+async def browse(
+    database: Database, filters: LearningFilters, *, actor_id: UUID | None = None
+) -> LearningPage:
     query = filters.q.strip()
     terms = fulltext_terms(query)
     candidates = _BROWSE_CURRENT
@@ -217,6 +225,7 @@ async def browse(database: Database, filters: LearningFilters) -> LearningPage:
             await session.run(
                 candidates + _LIST_QUERY,
                 **filters.model_dump(mode="json", exclude={"q"}),
+                actor_id=str(actor_id) if actor_id else None,
                 terms=terms,
                 topic_key=topic_key(query),
                 unknown=CreatorFilter.UNKNOWN.value,
