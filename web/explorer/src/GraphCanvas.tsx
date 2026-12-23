@@ -2,6 +2,7 @@ import { forceCollide } from "d3-force";
 import { useEffect, useMemo, useRef, useState } from "react";
 import ForceGraph, { type ForceGraphMethods, type GraphData, type NodeObject } from "react-force-graph-2d";
 import type { GraphNetwork, GraphNode, GraphRelationship, NodeKind } from "./api";
+import { nodeKey } from "./graphNetwork";
 
 export const nodeTypes = {
   revision: { kind: "revision", label: "Learnings", color: "--entity-learning", size: 1.1 },
@@ -11,7 +12,6 @@ export const nodeTypes = {
   topic: { kind: "topic", label: "Topics", color: "--entity-topic", size: 1.35 },
 } as const satisfies { [Kind in NodeKind]: { kind: Kind; label: string; color: string; size: number } };
 
-export const nodeKey = (node: GraphNode) => `${node.kind}/${node.id}`;
 const minZoom = 0.04;
 const maxZoom = 12;
 const bodyRadius = (kind: NodeKind) => 15 * Math.sqrt(nodeTypes[kind].size);

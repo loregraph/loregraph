@@ -58,11 +58,7 @@ outside the checkout.
   **Fit view** to frame the visible graph. Zoom in to read short node labels.
   The browser positions nodes using the links between them and leaves space
   between nearby dots.
-  **Query with Cypher** opens an editor for read-only Cypher queries that return
-  nodes, relationships, or paths. Closing the editor keeps the query you typed.
-  Query errors appear under the editor and the current graph stays in view.
-  **Show full graph** clears a successful result. Use Neo4j Browser when you
-  need tables or query plans.
+  [**Query with Cypher**](#query-the-graph) opens the read-only query editor.
 
   ![Graph: the selected receipt rule linked to its review, module and topic, among other rules, files and evidence, with a legend of node colors](images/repository-graph.png)
 
@@ -102,6 +98,34 @@ Browsers that open a missing address get a styled 404 page. API paths under
 `/api/` and `/mcp` still answer with JSON errors.
 If you change a Python API model, regenerate the frontend types with
 `npm --prefix web/explorer run types:generate` before rebuilding.
+
+### Query the graph
+
+In **Graph**, select **Query with Cypher** to expand the editor. Run the example
+to see which learnings apply to modules, or try this query to see the evidence
+behind up to 25 revisions:
+
+```cypher
+MATCH (e:Evidence)-[link:SUPPORTS]->(r:LearningRevision)
+RETURN e, link, r
+LIMIT 25
+```
+
+Return nodes, relationships, or paths to draw them. Use `LIMIT` to keep results
+within 5,000 rows. Closing the editor keeps your draft. An error leaves the
+current graph in view. Select **Show full graph** to clear a result.
+
+On a **shared project**, the browser runs a [read-only subset of openCypher](https://www.npmjs.com/package/@arqlet/query)
+on the full graph loaded for that project. Each query starts from that graph,
+even after a previous query. Reload the page to pick up changes. Queries can
+use `LearningRevision`, `Evidence`, `File`, `Module`, and `Topic` nodes and the
+relationships shown in the explorer. Every node has a `label` and an `id` in
+`kind/id` form. You can also filter by `guidance`, `number`, and `learning_id`
+on revisions, `source_id` on evidence, `path` on files, and `name` on modules
+and topics.
+
+The **local explorer** sends read-only Cypher to Neo4j and uses the
+[database schema](database.md#local-setup). Use Neo4j Browser for tables or query plans.
 
 ### Organize learnings by topic
 
