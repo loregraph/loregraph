@@ -12,6 +12,78 @@ from loregraph.learnings.topics import TopicStore
 from loregraph.server import create_server
 
 
+def test_mcp_tool_hints(store: LearningStore, run) -> None:
+    reads = {
+        "recall",
+        "inspect",
+        "modules",
+        "topics",
+        "learning_list",
+        "actor_list",
+        "annotations",
+        "consolidation_list",
+        "consolidation_inspect",
+        "job_list",
+        "job_inspect",
+        "proposal_list",
+        "proposal_inspect",
+    }
+    additions = {"remember", "propose"}
+    changes = {
+        "revise",
+        "retire",
+        "consolidation_scan",
+        "consolidation_edit",
+        "consolidation_accept",
+        "consolidation_dismiss",
+        "proposal_edit",
+        "proposal_accept",
+        "proposal_dismiss",
+    }
+
+    async def scenario() -> None:
+        async with Client(create_server(store)) as client:
+            tools = await client.list_tools()
+            assert {tool.name for tool in tools} == reads | additions | changes
+            for tool in tools:
+                hints = tool.annotations
+                assert hints is not None
+                wire = hints.model_dump(by_alias=True, exclude_unset=True)
+                assert wire["readOnlyHint"] is (tool.name in reads)
+                assert wire["destructiveHint"] is (tool.name in changes)
+                assert wire["idempotentHint"] is (tool.name != "consolidation_scan")
+                assert wire["openWorldHint"] is False
+
+    run(scenario())
+
+
+def test_mcp_learning_lifecycle(
+    store: LearningStore, run, submission: RememberInput
+) -> None:
+    async def scenario() -> None:
+        async with Client(create_server(store)) as client:
+            assert (await client.call_tool("modules", {})).data == []
+            request = submission.model_dump(mode="json")
+            saved = await client.call_tool("remember", {"request": request})
+            key = {"learning_id": str(saved.data.id)}
+            inspected = await client.call_tool("inspect", key)
+            assert inspected.data.revisions[0].guidance == submission.guidance
+            assert (
+                await client.call_tool("annotations", {"files": ["app/example.rb"]})
+            ).data == []
+            request.update(expected_revision=1, guidance="Queue database work.")
+            await client.call_tool("revise", {**key, "request": request})
+            listed = await client.call_tool("learning_list", {})
+            assert listed.data[0].guidance == request["guidance"]
+            await client.call_tool(
+                "retire",
+                {**key, "request": {"expected_revision": 2, "reason": "Obsolete."}},
+            )
+            assert (await client.call_tool("learning_list", {})).data == []
+
+    run(scenario())
+
+
 def test_mcp_context_and_domain_error(
     store: LearningStore, run, submission: RememberInput
 ) -> None:
@@ -27,6 +99,8 @@ def test_mcp_context_and_domain_error(
             )
             learning = Learning.model_validate(saved.data, from_attributes=True)
             assert learning.created_by == actor_id
+            actors = await client.call_tool("actor_list", {})
+            assert str(actor_id) in {str(actor.id) for actor in actors.data}
             assert learning.revisions[0].evidence.submitted_by == actor_id
             response = await client.call_tool(
                 "recall", {"request": {"files": ["app/example.rb"], "max_chars": 2000}}

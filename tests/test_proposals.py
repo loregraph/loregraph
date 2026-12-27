@@ -1,4 +1,5 @@
 import pytest
+from fastmcp import Client
 
 from loregraph.errors import LearningConflict, LearningError
 from loregraph.job_queue import JobStatus
@@ -22,6 +23,7 @@ from loregraph.proposals.models import (
 )
 from loregraph.proposals.store import ProposalStore
 from loregraph.reviews import ReviewRequest, ReviewStatus
+from loregraph.server import create_server
 
 
 def test_strict_schema_preserves_descriptions_on_referenced_fields() -> None:
@@ -47,6 +49,60 @@ class ControlledExtractor:
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
+
+
+@pytest.mark.parametrize("accept", [True, False])
+def test_mcp_proposal_review(store: LearningStore, run, accept: bool) -> None:
+    async def scenario() -> None:
+        evidence = EvidenceInput(source_id="review", text="Queue database work.")
+        content = ProposalContent(guidance=evidence.text, quote=evidence.text)
+        worker = ProposalStore(
+            store.database,
+            ControlledExtractor(ExtractionResult(proposals=[content])),
+            store.embedder,
+        )
+        async with Client(create_server(store)) as client:
+            job = await client.call_tool(
+                "propose", {"evidence": evidence.model_dump(mode="json")}
+            )
+            key = {"job_id": str(job.data.id)}
+            jobs = await client.call_tool("job_list", {})
+            assert jobs.data[0].id == job.data.id
+            inspected = await client.call_tool("job_inspect", key)
+            assert inspected.data.id == job.data.id
+            await worker.process(job.data.id)
+            pending = await client.call_tool("proposal_list", key)
+            proposal = {"proposal_id": str(pending.data[0].id)}
+            inspected = await client.call_tool("proposal_inspect", proposal)
+            edited = await client.call_tool(
+                "proposal_edit",
+                {
+                    **proposal,
+                    "request": {
+                        "expected_version": inspected.data.version,
+                        "content": {
+                            **content.model_dump(mode="json"),
+                            "guidance": "Use a job queue.",
+                        },
+                    },
+                },
+            )
+            args = {
+                **proposal,
+                "request": {
+                    "expected_version": edited.data.version,
+                    "reason": "Reviewed evidence.",
+                },
+            }
+            if accept:
+                result = await client.call_tool("proposal_accept", args)
+                assert result.data.status == "accepted"
+            else:
+                result = await client.call_tool("proposal_dismiss", args)
+                assert result.data.status == "dismissed"
+            assert bool((await client.call_tool("learning_list", {})).data) is accept
+
+    run(scenario())
 
 
 def test_repeated_primary_citation_counts_once_and_rejects_conflicts(

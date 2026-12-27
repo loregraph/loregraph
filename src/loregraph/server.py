@@ -11,7 +11,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AuthProvider
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools.base import Tool
-from mcp_types import ListToolsRequest
+from mcp_types import ListToolsRequest, ToolAnnotations
 from pydantic import Field
 
 from loregraph.actors import Actor, list_actors
@@ -150,7 +150,27 @@ def create_server(
     )
     server.add_middleware(_TopicChoices(topic_store))
 
-    @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
+    read = ToolAnnotations(
+        read_only_hint=True,
+        destructive_hint=False,
+        idempotent_hint=True,
+        open_world_hint=False,
+    )
+    append = ToolAnnotations(
+        read_only_hint=False,
+        destructive_hint=False,
+        idempotent_hint=True,
+        open_world_hint=False,
+    )
+    # Revision and version checks prevent a retry from applying the same change twice.
+    change = ToolAnnotations(
+        read_only_hint=False,
+        destructive_hint=True,
+        idempotent_hint=True,
+        open_world_hint=False,
+    )
+
+    @server.tool(annotations=read)
     async def recall(
         request: Annotated[
             RecallInput,
@@ -161,12 +181,12 @@ def create_server(
         result = await _call(graph.recall(request, actor_id=actor_id()))
         return result.context_json()
 
-    @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
+    @server.tool(annotations=read)
     async def inspect(learning_id: LearningId) -> Learning:
         """Read all revisions, evidence, scope, and replacement history for a learning."""
         return await _call(graph.inspect(learning_id))
 
-    @server.tool(annotations={"destructiveHint": False, "idempotentHint": True})
+    @server.tool(annotations=append)
     async def remember(
         request: Annotated[
             RememberInput, Field(description="Guidance, scope, and evidence to save.")
@@ -175,7 +195,7 @@ def create_server(
         """Save an explicit rule, preference, or risk for future work. Optionally select existing topics from the schema. Use original evidence and a stable source ID. Identical retries return the existing learning with its current topics."""
         return await _call(graph.remember(request, actor=actor()))
 
-    @server.tool(annotations={"destructiveHint": False, "idempotentHint": True})
+    @server.tool(annotations=change)
     async def revise(
         learning_id: LearningId,
         request: Annotated[
@@ -188,7 +208,7 @@ def create_server(
         """Append complete replacement guidance, conditions, scope, links, and citations. Inspect first and supply expected_revision. Include prior citations that still apply. Topics are preserved unless topic_assignment is supplied."""
         return await _call(graph.revise(learning_id, request, actor=actor()))
 
-    @server.tool(annotations={"destructiveHint": False, "idempotentHint": True})
+    @server.tool(annotations=change)
     async def retire(
         learning_id: LearningId,
         request: Annotated[
@@ -198,17 +218,17 @@ def create_server(
         """Stop using guidance while preserving its history. Inspect first; supply expected_revision and the retirement reason."""
         return await _call(graph.retire(learning_id, request, actor=actor()))
 
-    @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
+    @server.tool(annotations=read)
     async def modules() -> list[ModuleInput]:
         """List existing module names and path globs before choosing a module scope."""
         return await _call(module_store.list())
 
-    @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
+    @server.tool(annotations=read)
     async def topics() -> list[Topic]:
         """List the repository's existing topics and what each one covers."""
         return await _call(topic_store.catalog())
 
-    @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
+    @server.tool(annotations=read)
     async def learning_list(
         audience: Audience | None = None, creator: UUID | None = None
     ) -> list[ActiveLearning]:
@@ -217,13 +237,13 @@ def create_server(
             graph.list_active(actor_id=actor_id(), audience=audience, creator=creator)
         )
 
-    @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
+    @server.tool(annotations=read)
     async def actor_list() -> list[Actor]:
         """List recorded contributor and worker identities in this repository."""
         async with database.session() as session:
             return await session.execute_read(list_actors)
 
-    @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
+    @server.tool(annotations=read)
     async def annotations(
         files: Annotated[
             list[str], Field(description="Repository-relative files to assess.")
@@ -238,7 +258,15 @@ def create_server(
             )
         )
 
-    @server.tool(annotations={"destructiveHint": False, "idempotentHint": True})
+    # Each scan can archive outdated comparisons and queue the next batch.
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=True,
+            idempotent_hint=False,
+            open_world_hint=False,
+        )
+    )
     async def consolidation_scan(
         limit: Annotated[
             int,
@@ -252,7 +280,7 @@ def create_server(
             )
         )
 
-    @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
+    @server.tool(annotations=read)
     async def consolidation_list(
         status: Annotated[
             ReviewStatus | None,
@@ -270,12 +298,12 @@ def create_server(
         )
         return await _call(consolidation.list(status, audience=audience))
 
-    @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
+    @server.tool(annotations=read)
     async def consolidation_inspect(identifier: ConsolidationId) -> Consolidation:
         """Inspect both pinned revisions, all evidence, and the proposed decision."""
         return await _call(consolidation.inspect(identifier))
 
-    @server.tool(annotations={"destructiveHint": False, "idempotentHint": True})
+    @server.tool(annotations=change)
     async def consolidation_edit(
         identifier: ConsolidationId,
         request: Annotated[
@@ -286,7 +314,7 @@ def create_server(
         """Edit a decision after inspecting its version; preserve evidence, conditions, annotations, and exceptions."""
         return await _call(consolidation.edit(identifier, request, actor=actor()))
 
-    @server.tool(annotations={"destructiveHint": False, "idempotentHint": True})
+    @server.tool(annotations=change)
     async def consolidation_accept(
         identifier: ConsolidationId,
         request: Annotated[
@@ -299,7 +327,7 @@ def create_server(
             consolidation.review(identifier, request, accept=True, actor=actor())
         )
 
-    @server.tool(annotations={"destructiveHint": False, "idempotentHint": True})
+    @server.tool(annotations=change)
     async def consolidation_dismiss(
         identifier: ConsolidationId,
         request: Annotated[
@@ -312,7 +340,7 @@ def create_server(
             consolidation.review(identifier, request, accept=False, actor=actor())
         )
 
-    @server.tool(annotations={"destructiveHint": False, "idempotentHint": True})
+    @server.tool(annotations=append)
     async def propose(
         evidence: Annotated[
             EvidenceInput,
@@ -322,7 +350,7 @@ def create_server(
         """Save a correction and optional authored context for synthesis by the configured worker. Related evidence and guidance are retrieved before extraction. This queues work; it does not activate guidance. Use a stable source_id and retain original wording."""
         return await _call(proposals.enqueue(evidence, actor=actor()))
 
-    @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
+    @server.tool(annotations=read)
     async def job_list(
         status: Annotated[
             JobStatus | None, Field(description="Filter by job state when supplied.")
@@ -331,14 +359,14 @@ def create_server(
         """List extraction jobs and their status."""
         return await _call(proposals.jobs(status))
 
-    @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
+    @server.tool(annotations=read)
     async def job_inspect(
         job_id: Annotated[UUID, Field(description="ID of the saved extraction job.")],
     ) -> ExtractionJob:
         """Inspect the source and processing outcome of an extraction job."""
         return await _call(proposals.job(job_id))
 
-    @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
+    @server.tool(annotations=read)
     async def proposal_list(
         status: Annotated[
             ReviewStatus | None,
@@ -356,12 +384,12 @@ def create_server(
         )
         return await _call(proposals.list(status, job_id, audience=audience))
 
-    @server.tool(annotations={"readOnlyHint": True, "idempotentHint": True})
+    @server.tool(annotations=read)
     async def proposal_inspect(proposal_id: ProposalId) -> Proposal:
         """Inspect source evidence, extracted content, edits, and review status."""
         return await _call(proposals.inspect(proposal_id))
 
-    @server.tool(annotations={"destructiveHint": False, "idempotentHint": True})
+    @server.tool(annotations=change)
     async def proposal_edit(
         proposal_id: ProposalId,
         request: Annotated[
@@ -372,7 +400,7 @@ def create_server(
         """Edit a pending suggestion with inspected expected_version and complete content. Keep the quote verbatim from its evidence."""
         return await _call(proposals.edit(proposal_id, request, actor=actor()))
 
-    @server.tool(annotations={"destructiveHint": False, "idempotentHint": True})
+    @server.tool(annotations=change)
     async def proposal_accept(
         proposal_id: ProposalId,
         request: Annotated[
@@ -383,7 +411,7 @@ def create_server(
         """Accept reviewed creation, reinforcement, or revision atomically. Requires authorization and inspected expected_version. Check inference, applicability, sources, scope, and target revision. Target citations are inherited unless explicitly updated."""
         return await _call(proposals.accept(proposal_id, request, actor=actor()))
 
-    @server.tool(annotations={"destructiveHint": False, "idempotentHint": True})
+    @server.tool(annotations=change)
     async def proposal_dismiss(
         proposal_id: ProposalId,
         request: Annotated[

@@ -41,6 +41,11 @@ The small example in [tests/fixtures/learning.json](../tests/fixtures/learning.j
 can grow as the data model settles. Use the real CLI for additional smoke checks;
 keep one-off validation scripts outside the repository.
 
+When adding an MCP tool, call it through the FastMCP client in a behavior test
+and update `test_mcp_tool_hints` in `tests/test_server.py`. Check all four
+boolean hints as clients receive them. Version checks prevent duplicate edits
+on retry. A repeated `consolidation_scan` can advance to another batch.
+
 ## Build a wheel
 
 From a checkout with uv and Node.js 22.12 or later, run `uv build`. It writes a source archive and a wheel to `dist/`. The wheel build installs the locked frontend dependencies and compiles the explorer in a temporary directory. Docker uses the explorer from its Node build stage. Editable Python installs can use `make explorer` to build and serve the checkout’s frontend.

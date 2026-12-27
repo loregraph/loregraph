@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from fastmcp import Client
 from pydantic import ValidationError
 
 import loregraph.consolidation.store as consolidation_module
@@ -24,6 +25,7 @@ from loregraph.learnings.models import (
 from loregraph.learnings.store import LearningStore
 from loregraph.proposals.store import ProposalStore
 from loregraph.reviews import ReviewRequest, ReviewStatus
+from loregraph.server import create_server
 from loregraph.worker import run_worker
 
 
@@ -119,6 +121,52 @@ async def pair(store):
         actor=None,
     )
     return first, second
+
+
+@pytest.mark.parametrize("accept", [True, False])
+def test_mcp_consolidation_review(store: LearningStore, run, accept: bool) -> None:
+    async def scenario() -> None:
+        await pair(store)
+        worker = ConsolidationStore(
+            store.database, ControlledConsolidator("merge"), store.embedder
+        )
+        async with Client(create_server(store)) as client:
+            queued = await client.call_tool("consolidation_scan", {})
+            (identifier,) = queued.data
+            await worker.process(identifier)
+            pending = await client.call_tool("consolidation_list", {})
+            assert pending.data[0].id == identifier
+            key = {"identifier": str(identifier)}
+            inspected = await client.call_tool("consolidation_inspect", key)
+            edited = await client.call_tool(
+                "consolidation_edit",
+                {
+                    **key,
+                    "request": {
+                        "expected_version": inspected.data.version,
+                        "decision": {
+                            "action": "conflict",
+                            "reason": "Incompatible rules.",
+                        },
+                    },
+                },
+            )
+            args = {
+                **key,
+                "request": {
+                    "expected_version": edited.data.version,
+                    "reason": "Reviewed both rules.",
+                },
+            }
+            if accept:
+                result = await client.call_tool("consolidation_accept", args)
+                assert result.data.review_status == "accepted"
+            else:
+                result = await client.call_tool("consolidation_dismiss", args)
+                assert result.data.review_status == "dismissed"
+            assert (await client.call_tool("consolidation_list", {})).data == []
+
+    run(scenario())
 
 
 @pytest.mark.parametrize("reviewed", [False, True])
