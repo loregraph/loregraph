@@ -1,6 +1,6 @@
 [project]
 name = "loregraph"
-version = "0.3.0"
+version = "0.4.0"
 description = "Local graph-based memory for coding agents"
 readme = "README.md"
 license = "MIT"
