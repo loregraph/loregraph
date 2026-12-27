@@ -2,7 +2,29 @@
 
 For a local connection, choose the database for the repository where your agent will work. For a shared service, use the [hosted MCP connection](hosting.md#connect-an-agent-to-a-hosted-project).
 
-From the environment where you installed LoreGraph, run `loregraph skills-path` to find the `loregraph` and `loregraph-bootstrap` directories. Copy or link the full directory for each skill you want. The bootstrap skill includes its transcript reader and import instructions. When configuring local MCP from a wheel, use the absolute path to the `loregraph-mcp` executable in that environment.
+## Install the skill and instructions
+
+Once MCP is connected, run one command per agent on your machine. From a LoreGraph checkout, prefix the command with `uv run`. With a wheel installed, use the CLI directly:
+
+```sh
+loregraph setup-agent codex
+loregraph setup-agent claude
+loregraph setup-agent opencode
+```
+
+| Agent | Global instructions | Skill directory |
+| --- | --- | --- |
+| Codex | `~/.codex/AGENTS.md` (or a nonempty `AGENTS.override.md`) | `~/.agents/skills/loregraph` |
+| Claude Code | `~/.claude/CLAUDE.md` | `~/.claude/skills/loregraph` |
+| OpenCode | `~/.config/opencode/AGENTS.md` | `~/.agents/skills/loregraph` |
+
+These defaults respect `CODEX_HOME`, `CLAUDE_CONFIG_DIR` and `XDG_CONFIG_HOME` for the corresponding configuration directories. Codex and OpenCode share the skill.
+
+Add `--dry-run` to preview paths. The command preserves existing instructions and skips an existing **LoreGraph** heading. Review any differing skill before using `--replace-skill` to overwrite its `SKILL.md`. Update linked skills at their source. To undo setup, remove only the section and skill you added.
+
+The instructions ask the agent to recall before coding or reviewing, using only the current repository's server. They don't enforce a tool call. Test in a new session with an ordinary coding request and look for `recall` with the task and relevant paths. Setup leaves MCP, credentials and hooks alone.
+
+For manual installation or bootstrap, run `loregraph skills-path` and copy or link the desired skill directory. When configuring local MCP from a wheel, use the absolute path to `loregraph-mcp` in that environment.
 
 ## Connect Codex
 
@@ -24,7 +46,7 @@ tool_timeout_sec = 120
 
 That environment file must select the database belonging to the target repository.
 Set `LOREGRAPH_EMBEDDING_CACHE` to an absolute path in it. Keep credentials out of
-version control. Put a copy or symlink of `skills/loregraph` in the target
+version control. As an alternative to personal setup, put a copy or symlink of `skills/loregraph` in the target
 repository's `.agents/skills/loregraph` directory. The skill teaches recall,
 scope checks, explicit correction capture, and safe revision workflows.
 
@@ -65,7 +87,7 @@ commit into its branch or add the same entry there. All of them use the same
 graph. Keep the database credentials in the separate env file.
 [Claude Code project MCP configuration](https://code.claude.com/docs/en/mcp#project-scope)
 
-Link the LoreGraph skill once for all your Claude Code worktrees:
+If you prefer a symlink instead of the setup command, link the skill once for all your Claude Code worktrees:
 
 ```sh
 mkdir -p ~/.claude/skills

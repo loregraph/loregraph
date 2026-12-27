@@ -30,6 +30,16 @@ For several repositories on one host, run `loregraph project create billing` onc
 
 Each MCP tool tells clients whether it only reads data, can replace or remove existing state, is safe to repeat, and interacts with systems outside the repository’s LoreGraph service.
 
+## Get your agent to recall guidance
+
+Hosted users can find both commands on the project's account page under their agent. After [connecting the repository over MCP](docs/agents.md), run the setup command on your own machine to install the skill and add a reminder to your global instructions:
+
+```sh
+uv run loregraph setup-agent codex   # or claude or opencode
+```
+
+Run this from the LoreGraph checkout, or omit `uv run` with the CLI installed. In a fresh session, ask for a code review and check that the agent calls `recall` before reporting findings. [Preview changes and see file locations](docs/agents.md#install-the-skill-and-instructions)
+
 ## How it works
 
 - **Save a decision with its source.** Record an explicit correction directly, or submit an excerpt for a worker to extract a proposed rule.

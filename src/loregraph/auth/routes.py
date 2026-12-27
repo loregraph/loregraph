@@ -201,6 +201,7 @@ def _agent_steps(mcp_url: str) -> str:
     agents = (
         (
             "Claude Code",
+            "claude",
             "Add the server, then run <code>/mcp</code> inside Claude Code, choose "
             "<code>loregraph</code> and select Authenticate.",
             f"claude mcp add --transport http loregraph {mcp_url}",
@@ -210,6 +211,7 @@ def _agent_steps(mcp_url: str) -> str:
         ),
         (
             "Codex",
+            "codex",
             "Add the server, then sign in. Codex opens your browser.",
             f"codex mcp add loregraph --url {mcp_url}\ncodex mcp login loregraph",
             "With a personal token, set <code>LOREGRAPH_TOKEN</code> and add "
@@ -219,6 +221,7 @@ def _agent_steps(mcp_url: str) -> str:
         ),
         (
             "OpenCode",
+            "opencode",
             "Add this to <code>opencode.json</code>, then run "
             "<code>opencode mcp auth loregraph</code> to sign in in your browser.",
             '{\n  "mcp": {\n    "loregraph": {\n      "type": "remote",\n'
@@ -231,8 +234,14 @@ def _agent_steps(mcp_url: str) -> str:
     return "".join(
         f'<details class="agent"{" open" if index == 0 else ""}>'
         f"<summary>{name}</summary><p>{steps}</p>"
-        f'<pre><code>{command}</code></pre><p class="hint">{token}</p></details>'
-        for index, (name, steps, command, token) in enumerate(agents)
+        f'<pre><code>{command}</code></pre><p class="hint">{token}</p>'
+        "<p>Once connected, run this on your machine with the LoreGraph CLI to "
+        "install the skill and add a reminder to your global instructions to "
+        "recall guidance before coding or reviewing:</p>"
+        f"<pre><code>loregraph setup-agent {agent}</code></pre>"
+        '<p class="hint">From a LoreGraph checkout, prefix the command with '
+        "<code>uv run</code>. Add <code>--dry-run</code> to preview changes.</p></details>"
+        for index, (name, agent, steps, command, token) in enumerate(agents)
     )
 
 
