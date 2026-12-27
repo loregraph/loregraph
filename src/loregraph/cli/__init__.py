@@ -3,6 +3,7 @@
 import typer
 
 from loregraph.cli import (
+    agents,
     auth,
     codex,
     consolidation,
@@ -17,6 +18,7 @@ from loregraph.cli import (
 from loregraph.resources import SKILLS_DIR
 
 app = typer.Typer(help="Store and recall coding guidance for one repository.")
+app.command("setup-agent")(agents.setup_agent)
 app.add_typer(auth.app, name="auth")
 app.add_typer(review.app)
 app.add_typer(database.app)

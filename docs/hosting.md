@@ -160,6 +160,10 @@ register under any name.
 The account page also shows copyable setup steps for Claude Code, Codex and
 OpenCode, with the project's URL filled in.
 
+After connecting, each teammate can run `loregraph setup-agent codex` (or
+`claude` or `opencode`) on their own machine to [install the skill and instructions](agents.md#install-the-skill-and-instructions).
+This step needs no local database or server credentials.
+
 For an agent without OAuth support, create a personal token on the account
 page and send it in the `Authorization` header as `Bearer <billing-personal-token>`.
 Keep the token in the agent's secret or environment settings.
