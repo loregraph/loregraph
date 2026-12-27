@@ -32,7 +32,7 @@ Each MCP tool tells clients whether it only reads data, can replace or remove ex
 
 ## Get your agent to recall guidance
 
-After [connecting the repository over MCP](docs/agents.md), run one command on your own machine to install the skill and add a reminder to your global instructions:
+Hosted users can find both commands on the project's account page under their agent. After [connecting the repository over MCP](docs/agents.md), run the setup command on your own machine to install the skill and add a reminder to your global instructions:
 
 ```sh
 uv run loregraph setup-agent codex   # or claude or opencode

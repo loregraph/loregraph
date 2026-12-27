@@ -158,7 +158,7 @@ page warns you to connect only an app you started yourself, because any app can
 register under any name.
 
 The account page also shows copyable setup steps for Claude Code, Codex and
-OpenCode, with the project's URL filled in.
+OpenCode, with the project's URL filled in and the matching skill installation command.
 
 After connecting, each teammate can run `loregraph setup-agent codex` (or
 `claude` or `opencode`) on their own machine to [install the skill and instructions](agents.md#install-the-skill-and-instructions).
