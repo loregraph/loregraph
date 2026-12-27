@@ -28,6 +28,8 @@ Run a personal graph on your laptop with `make up`. For a shared graph, use Terr
 
 For several repositories on one host, run `loregraph project create billing` once per repository, using a different name each time. Each project gets its own Neo4j database, invitations and MCP endpoint. [Host several projects on one service](docs/hosting.md#host-several-projects-on-one-service)
 
+Each MCP tool tells clients whether it only reads data, can replace or remove existing state, is safe to repeat, and interacts with systems outside the repository’s LoreGraph service.
+
 ## How it works
 
 - **Save a decision with its source.** Record an explicit correction directly, or submit an excerpt for a worker to extract a proposed rule.
