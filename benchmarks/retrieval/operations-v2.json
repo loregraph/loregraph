@@ -1,0 +1,2260 @@
+{
+  "name": "synthetic-operations",
+  "version": 2,
+  "modules": [
+    {
+      "name": "stock",
+      "patterns": [
+        "services/stock/**"
+      ]
+    },
+    {
+      "name": "invoice",
+      "patterns": [
+        "services/invoice/**"
+      ]
+    },
+    {
+      "name": "import",
+      "patterns": [
+        "services/import/**"
+      ]
+    },
+    {
+      "name": "quota",
+      "patterns": [
+        "services/quota/**"
+      ]
+    },
+    {
+      "name": "reports",
+      "patterns": [
+        "services/reports/**"
+      ]
+    },
+    {
+      "name": "connector",
+      "patterns": [
+        "services/connector/**"
+      ]
+    },
+    {
+      "name": "warehouse",
+      "patterns": [
+        "services/warehouse/**"
+      ]
+    },
+    {
+      "name": "search",
+      "patterns": [
+        "services/search/**"
+      ]
+    },
+    {
+      "name": "audit",
+      "patterns": [
+        "services/audit/**"
+      ]
+    },
+    {
+      "name": "dashboard",
+      "patterns": [
+        "web/dashboard/**"
+      ]
+    },
+    {
+      "name": "catalog",
+      "patterns": [
+        "services/catalog/**"
+      ]
+    },
+    {
+      "name": "delivery",
+      "patterns": [
+        "services/delivery/**"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "stock-event",
+      "family": "stock",
+      "input": {
+        "guidance": "Emit a stock-change event only after the inventory write commits.",
+        "rationale": "A subscriber can read earlier values if notification precedes commit.",
+        "applicability": "When adding, updating, or removing inventory.",
+        "scope": {
+          "modules": [
+            "stock"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/stock-event",
+          "text": "Emit a stock-change event only after the inventory write commits. A subscriber can read earlier values if notification precedes commit."
+        }
+      }
+    },
+    {
+      "id": "stock-noop",
+      "family": "stock",
+      "input": {
+        "guidance": "Skip the stock-change event when the write leaves the quantity unchanged.",
+        "rationale": "Downstream reservation refreshes would perform redundant work.",
+        "applicability": "When a stock adjustment may leave inventory unchanged.",
+        "scope": {
+          "modules": [
+            "stock"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/stock-noop",
+          "text": "Skip the stock-change event when the write leaves the quantity unchanged. Downstream reservation refreshes would perform redundant work."
+        }
+      }
+    },
+    {
+      "id": "stock-pipeline",
+      "family": "stock",
+      "input": {
+        "guidance": "The historical backfill should publish inventory adjustment notifications immediately.",
+        "rationale": "The backfill operates on reconstructed states.",
+        "applicability": "For data migration scripts that backfill stock adjustments.",
+        "scope": {
+          "files": [
+            "services/stock/migrations/rebuild.py"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/stock-pipeline",
+          "text": "The historical backfill should publish inventory adjustment notifications immediately. The backfill operates on reconstructed states."
+        }
+      },
+      "exception_to": [
+        "stock-event"
+      ]
+    },
+    {
+      "id": "invoice-round",
+      "family": "invoice",
+      "input": {
+        "guidance": "Round an invoice only after adding each line in integer minor units.",
+        "rationale": "Rounding each line separately produces different totals.",
+        "applicability": "When calculating the payable total.",
+        "scope": {
+          "modules": [
+            "invoice"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/invoice-round",
+          "text": "Round an invoice only after adding each line in integer minor units. Rounding each line separately produces different totals."
+        }
+      }
+    },
+    {
+      "id": "invoice-tax",
+      "family": "invoice",
+      "input": {
+        "guidance": "Persist the tax rate used at issuance alongside the invoice total.",
+        "rationale": "A replay must use the original rate when statutory rates change.",
+        "applicability": "When storing issued invoices.",
+        "scope": {
+          "modules": [
+            "invoice"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/invoice-tax",
+          "text": "Persist the tax rate used at issuance alongside the invoice total. A replay must use the original rate when statutory rates change."
+        }
+      }
+    },
+    {
+      "id": "import-stage",
+      "family": "import",
+      "input": {
+        "guidance": "Stage import rows before writing the final table.",
+        "rationale": "Review rejected rows as a separate report and allow a preview without changing published records.",
+        "applicability": "When implementing a bulk file import.",
+        "scope": {
+          "modules": [
+            "import"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/import-stage",
+          "text": "Stage import rows before writing the final table. Review rejected rows as a separate report and allow a preview without changing published records."
+        }
+      }
+    },
+    {
+      "id": "import-batches",
+      "family": "import",
+      "input": {
+        "guidance": "Keep each batch atomic and allow a failed batch to resume from its own checkpoint.",
+        "rationale": "Retrying the full import repeats data and wastes time.",
+        "applicability": "When adding retries after a partially successful import.",
+        "scope": {
+          "modules": [
+            "import"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/import-batches",
+          "text": "Keep each batch atomic and allow a failed batch to resume from its own checkpoint. Retrying the full import repeats data and wastes time."
+        }
+      }
+    },
+    {
+      "id": "quota-compute",
+      "family": "quota",
+      "input": {
+        "guidance": "Treat the quota field as a derived aggregate of committed usage records.",
+        "rationale": "Separate counter edits drift from the ledger.",
+        "applicability": "When displaying or recomputing account capacity.",
+        "scope": {
+          "modules": [
+            "quota"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/quota-compute",
+          "text": "Treat the quota field as a derived aggregate of committed usage records. Separate counter edits drift from the ledger."
+        }
+      }
+    },
+    {
+      "id": "quota-preview",
+      "family": "quota",
+      "input": {
+        "guidance": "Show a provisional quota estimate from queued usage only in the preview response.",
+        "rationale": "The preview exists to answer what would happen if the queue completes.",
+        "applicability": "When computing the what-if capacity preview.",
+        "scope": {
+          "files": [
+            "services/quota/preview.py"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/quota-preview",
+          "text": "Show a provisional quota estimate from queued usage only in the preview response. The preview exists to answer what would happen if the queue completes."
+        }
+      },
+      "exception_to": [
+        "quota-compute"
+      ]
+    },
+    {
+      "id": "report-replaced",
+      "family": "reports",
+      "input": {
+        "guidance": "Read report CSV exports using ISO-8859-1.",
+        "rationale": "Early spreadsheet integration required single-byte types.",
+        "applicability": "When generating a CSV report.",
+        "scope": {
+          "modules": [
+            "reports"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/report-replaced",
+          "text": "Read report CSV exports using ISO-8859-1. Early spreadsheet integration required single-byte types."
+        }
+      }
+    },
+    {
+      "id": "report-utf8",
+      "family": "reports",
+      "input": {
+        "guidance": "Emit UTF-8 for generated report CSV exports.",
+        "rationale": "Internationalized display names now require Unicode.",
+        "applicability": "When generating a CSV report.",
+        "scope": {
+          "modules": [
+            "reports"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/report-utf8",
+          "text": "Emit UTF-8 for generated report CSV exports. Internationalized display names now require Unicode."
+        }
+      },
+      "supersedes": [
+        "report-replaced"
+      ]
+    },
+    {
+      "id": "connector-verify",
+      "family": "connector",
+      "input": {
+        "guidance": "Validate the partner signature against the raw request body before decoding it.",
+        "rationale": "JSON parsing can normalize fields and invalidate a byte-level signature.",
+        "applicability": "When processing partner webhooks.",
+        "scope": {
+          "modules": [
+            "connector"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/connector-verify",
+          "text": "Validate the partner signature against the raw request body before decoding it. JSON parsing can normalize fields and invalidate a byte-level signature."
+        }
+      }
+    },
+    {
+      "id": "connector-test",
+      "family": "connector",
+      "input": {
+        "guidance": "Use public QA signing fixtures to sign replayed webhook samples.",
+        "rationale": "Tests should exercise the same signature check as production.",
+        "applicability": "When making simulated partner webhook requests.",
+        "scope": {
+          "files": [
+            "services/connector/tests/replay.py"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/connector-test",
+          "text": "Use public QA signing fixtures to sign replayed webhook samples. Tests should exercise the same signature check as production."
+        }
+      }
+    },
+    {
+      "id": "warehouse-count",
+      "family": "warehouse",
+      "input": {
+        "guidance": "Filter by warehouse and a bounded event time range before querying the movement ledger.",
+        "rationale": "The movement ledger is large and spans many years.",
+        "applicability": "When reading historical movement counts or sums.",
+        "scope": {
+          "modules": [
+            "warehouse"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/warehouse-count",
+          "text": "Filter by warehouse and a bounded event time range before querying the movement ledger. The movement ledger is large and spans many years."
+        }
+      }
+    },
+    {
+      "id": "warehouse-queue",
+      "family": "warehouse",
+      "input": {
+        "guidance": "Adding a movement to the queue requires a deduplication key from the request.",
+        "rationale": "Repeated scanner submissions can arrive after a response timeout.",
+        "applicability": "When publishing a new movement, not when reading existing movements.",
+        "scope": {
+          "modules": [
+            "warehouse"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/warehouse-queue",
+          "text": "Adding a movement to the queue requires a deduplication key from the request. Repeated scanner submissions can arrive after a response timeout."
+        }
+      }
+    },
+    {
+      "id": "search-index",
+      "family": "search",
+      "input": {
+        "guidance": "Read customer-facing search from the denormalized index and mark stale entries within fifteen minutes.",
+        "rationale": "Synchronous search against the product database slows fall-through requests.",
+        "applicability": "When implementing searchable product listings.",
+        "scope": {
+          "modules": [
+            "search"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/search-index",
+          "text": "Read customer-facing search from the denormalized index and mark stale entries within fifteen minutes. Synchronous search against the product database slows fall-through requests."
+        }
+      }
+    },
+    {
+      "id": "search-internal",
+      "family": "search",
+      "input": {
+        "guidance": "Fetch the authoritative product row for internal catalog discrepancy checks.",
+        "rationale": "Support needs the current source value when verifying an index mismatch.",
+        "applicability": "When comparing a search result with its stored product.",
+        "scope": {
+          "files": [
+            "services/search/reconcile.py"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/search-internal",
+          "text": "Fetch the authoritative product row for internal catalog discrepancy checks. Support needs the current source value when verifying an index mismatch."
+        }
+      },
+      "exception_to": [
+        "search-index"
+      ]
+    },
+    {
+      "id": "audit-actor",
+      "family": "audit",
+      "input": {
+        "guidance": "Record the original actor and timestamp with an audit event.",
+        "rationale": "Retries from a service process must preserve who initiated the action.",
+        "applicability": "When persisting an audit event.",
+        "scope": {
+          "modules": [
+            "audit"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/audit-actor",
+          "text": "Record the original actor and timestamp with an audit event. Retries from a service process must preserve who initiated the action."
+        }
+      }
+    },
+    {
+      "id": "audit-text",
+      "family": "audit",
+      "input": {
+        "guidance": "Store a normalized action code with each audit event.",
+        "rationale": "Reports group actions by a stable identifier when labels change.",
+        "applicability": "When creating filterable audit trails.",
+        "scope": {
+          "modules": [
+            "audit"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/audit-text",
+          "text": "Store a normalized action code with each audit event. Reports group actions by a stable identifier when labels change."
+        }
+      }
+    },
+    {
+      "id": "dashboard-layout",
+      "family": "dashboard",
+      "input": {
+        "guidance": "Keep the filter order stable when dashboard filters are restored from the URL.",
+        "rationale": "Changing their order moves focus during keyboard navigation.",
+        "applicability": "When updating dashboard search state.",
+        "scope": {
+          "modules": [
+            "dashboard"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/dashboard-layout",
+          "text": "Keep the filter order stable when dashboard filters are restored from the URL. Changing their order moves focus during keyboard navigation."
+        }
+      }
+    },
+    {
+      "id": "catalog-archive",
+      "family": "catalog",
+      "input": {
+        "guidance": "Exclude archived products from public category listings.",
+        "rationale": "Archived entries remain discoverable in the internal inventory view only.",
+        "applicability": "When implementing customer category browsing.",
+        "scope": {
+          "modules": [
+            "catalog"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/catalog-archive",
+          "text": "Exclude archived products from public category listings. Archived entries remain discoverable in the internal inventory view only."
+        }
+      }
+    },
+    {
+      "id": "catalog-v0",
+      "family": "catalog",
+      "input": {
+        "guidance": "Hide category inventory items with a blank display title.",
+        "rationale": "The old listing renderer required title text for accessibility.",
+        "applicability": "When adding category listings.",
+        "scope": {
+          "modules": [
+            "catalog"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/catalog-v0",
+          "text": "Hide category inventory items with a blank display title. The old listing renderer required title text for accessibility."
+        }
+      },
+      "retired": true
+    },
+    {
+      "id": "delivery-fallback",
+      "family": "delivery",
+      "input": {
+        "guidance": "Use the last successful tracking update for temporary provider outages.",
+        "rationale": "Resetting tracking on an outage loses reliable progress.",
+        "applicability": "When handling an unavailable tracking provider.",
+        "scope": {
+          "modules": [
+            "delivery"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/delivery-fallback",
+          "text": "Use the last successful tracking update for temporary provider outages. Resetting tracking on an outage loses reliable progress."
+        }
+      }
+    },
+    {
+      "id": "delivery-cancel",
+      "family": "delivery",
+      "input": {
+        "guidance": "A cancellation skips the transient tracking fallback and immediately updates order status.",
+        "rationale": "A cancellation is a definitive provider response.",
+        "applicability": "When handling explicit cancellation callbacks.",
+        "scope": {
+          "files": [
+            "services/delivery/cancellation.py"
+          ]
+        },
+        "evidence": {
+          "source_id": "synthetic-operations/v1/delivery-cancel",
+          "text": "A cancellation skips the transient tracking fallback and immediately updates order status. A cancellation is a definitive provider response."
+        }
+      },
+      "exception_to": [
+        "delivery-fallback"
+      ]
+    },
+    {
+      "id": "stock-retry-key",
+      "family": "stock",
+      "input": {
+        "guidance": "Reuse the request reference when retrying a stock event after a transport failure.",
+        "applicability": "When a committed inventory event has to be sent again.",
+        "scope": {
+          "modules": [
+            "stock"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/stock-retry-key",
+          "text": "Reuse the request reference when retrying a stock event after a transport failure. When a committed inventory event has to be sent again."
+        }
+      }
+    },
+    {
+      "id": "stock-routing",
+      "family": "stock",
+      "input": {
+        "guidance": "Route stock-change events to the regional warehouse topic.",
+        "applicability": "When a new warehouse joins the inventory feed.",
+        "scope": {
+          "modules": [
+            "stock"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/stock-routing",
+          "text": "Route stock-change events to the regional warehouse topic. When a new warehouse joins the inventory feed."
+        }
+      }
+    },
+    {
+      "id": "stock-audit",
+      "family": "stock",
+      "input": {
+        "guidance": "Record the previous quantity in the inventory adjustment audit row.",
+        "applicability": "When a privileged operator changes quantity manually.",
+        "scope": {
+          "modules": [
+            "stock"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/stock-audit",
+          "text": "Record the previous quantity in the inventory adjustment audit row. When a privileged operator changes quantity manually."
+        }
+      }
+    },
+    {
+      "id": "invoice-preview",
+      "family": "invoice",
+      "input": {
+        "guidance": "Present draft invoice estimates with the currently configured exchange rate.",
+        "applicability": "When rendering a draft preview for a foreign currency.",
+        "scope": {
+          "modules": [
+            "invoice"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/invoice-preview",
+          "text": "Present draft invoice estimates with the currently configured exchange rate. When rendering a draft preview for a foreign currency."
+        }
+      }
+    },
+    {
+      "id": "invoice-due",
+      "family": "invoice",
+      "input": {
+        "guidance": "Compute the payable due date from the issue date and customer terms.",
+        "applicability": "When issuing a new invoice.",
+        "scope": {
+          "modules": [
+            "invoice"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/invoice-due",
+          "text": "Compute the payable due date from the issue date and customer terms. When issuing a new invoice."
+        }
+      }
+    },
+    {
+      "id": "invoice-display",
+      "family": "invoice",
+      "input": {
+        "guidance": "Use the customer's locale to format invoice line totals.",
+        "applicability": "When rendering amounts on a statement.",
+        "scope": {
+          "modules": [
+            "invoice"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/invoice-display",
+          "text": "Use the customer's locale to format invoice line totals. When rendering amounts on a statement."
+        }
+      }
+    },
+    {
+      "id": "import-preview-size",
+      "family": "import",
+      "input": {
+        "guidance": "Cap the import preview response at the first 20 rows.",
+        "applicability": "When rendering a sample of a selected file.",
+        "scope": {
+          "modules": [
+            "import"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/import-preview-size",
+          "text": "Cap the import preview response at the first 20 rows. When rendering a sample of a selected file."
+        }
+      }
+    },
+    {
+      "id": "import-preview-encoding",
+      "family": "import",
+      "input": {
+        "guidance": "Detect spreadsheet encoding in the preview endpoint before parsing.",
+        "applicability": "When showing a preview of a CSV from a legacy supplier.",
+        "scope": {
+          "modules": [
+            "import"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/import-preview-encoding",
+          "text": "Detect spreadsheet encoding in the preview endpoint before parsing. When showing a preview of a CSV from a legacy supplier."
+        }
+      }
+    },
+    {
+      "id": "import-process-retry",
+      "family": "import",
+      "input": {
+        "guidance": "Retry an import worker lease on temporary connection loss.",
+        "applicability": "When a worker loses its heartbeat before starting a batch.",
+        "scope": {
+          "modules": [
+            "import"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/import-process-retry",
+          "text": "Retry an import worker lease on temporary connection loss. When a worker loses its heartbeat before starting a batch."
+        }
+      }
+    },
+    {
+      "id": "import-csv-size",
+      "family": "import",
+      "input": {
+        "guidance": "Split a supplier CSV on record boundaries before queueing chunks.",
+        "applicability": "When the import leaves the synchronous request path.",
+        "scope": {
+          "modules": [
+            "import"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/import-csv-size",
+          "text": "Split a supplier CSV on record boundaries before queueing chunks. When the import leaves the synchronous request path."
+        }
+      }
+    },
+    {
+      "id": "import-process-errors",
+      "family": "import",
+      "input": {
+        "guidance": "Classify import errors with stable codes for each failed record.",
+        "applicability": "When building the rejected-record report.",
+        "scope": {
+          "modules": [
+            "import"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/import-process-errors",
+          "text": "Classify import errors with stable codes for each failed record. When building the rejected-record report."
+        }
+      }
+    },
+    {
+      "id": "quota-view-units",
+      "family": "quota",
+      "input": {
+        "guidance": "Render account quota and remaining capacity in the account's billing units.",
+        "applicability": "When exposing an account summary to customers.",
+        "scope": {
+          "modules": [
+            "quota"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/quota-view-units",
+          "text": "Render account quota and remaining capacity in the account's billing units. When exposing an account summary to customers."
+        }
+      }
+    },
+    {
+      "id": "quota-queue-admission",
+      "family": "quota",
+      "input": {
+        "guidance": "Reserve capacity when queueing an operation that consumes quota.",
+        "applicability": "When accepting an operation with a storage reservation.",
+        "scope": {
+          "modules": [
+            "quota"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/quota-queue-admission",
+          "text": "Reserve capacity when queueing an operation that consumes quota. When accepting an operation with a storage reservation."
+        }
+      }
+    },
+    {
+      "id": "quota-view-cache",
+      "family": "quota",
+      "input": {
+        "guidance": "Cache account capacity summaries for the request lifetime.",
+        "applicability": "When the account overview renders the same metric twice.",
+        "scope": {
+          "modules": [
+            "quota"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/quota-view-cache",
+          "text": "Cache account capacity summaries for the request lifetime. When the account overview renders the same metric twice."
+        }
+      }
+    },
+    {
+      "id": "quota-preview-rates",
+      "family": "quota",
+      "input": {
+        "guidance": "Use the prospective plan's rates when estimating a quota preview.",
+        "applicability": "When a customer requests pricing before changing plans.",
+        "scope": {
+          "modules": [
+            "quota"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/quota-preview-rates",
+          "text": "Use the prospective plan's rates when estimating a quota preview. When a customer requests pricing before changing plans."
+        }
+      }
+    },
+    {
+      "id": "reports-monthly-date",
+      "family": "reports",
+      "input": {
+        "guidance": "Format monthly report timestamps in the exporting account's time zone.",
+        "applicability": "When the exported rows display calendar dates.",
+        "scope": {
+          "modules": [
+            "reports"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/reports-monthly-date",
+          "text": "Format monthly report timestamps in the exporting account's time zone. When the exported rows display calendar dates."
+        }
+      }
+    },
+    {
+      "id": "reports-export-header",
+      "family": "reports",
+      "input": {
+        "guidance": "Keep CSV column headers stable for generated expense reports.",
+        "applicability": "When changing a report label in the interface.",
+        "scope": {
+          "modules": [
+            "reports"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/reports-export-header",
+          "text": "Keep CSV column headers stable for generated expense reports. When changing a report label in the interface."
+        }
+      }
+    },
+    {
+      "id": "reports-export-sorting",
+      "family": "reports",
+      "input": {
+        "guidance": "Sort generated CSV report rows by expense date then expense ID.",
+        "applicability": "When the caller does not supply an ordering.",
+        "scope": {
+          "modules": [
+            "reports"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/reports-export-sorting",
+          "text": "Sort generated CSV report rows by expense date then expense ID. When the caller does not supply an ordering."
+        }
+      }
+    },
+    {
+      "id": "reports-export-formula",
+      "family": "reports",
+      "input": {
+        "guidance": "Escape spreadsheet formula prefixes in untrusted report cell values.",
+        "applicability": "When the report contains user-supplied values.",
+        "scope": {
+          "modules": [
+            "reports"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/reports-export-formula",
+          "text": "Escape spreadsheet formula prefixes in untrusted report cell values. When the report contains user-supplied values."
+        }
+      }
+    },
+    {
+      "id": "reports-export-size",
+      "family": "reports",
+      "input": {
+        "guidance": "Stream large expense CSV exports from the report query.",
+        "applicability": "When exporting more than one reporting period.",
+        "scope": {
+          "modules": [
+            "reports"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/reports-export-size",
+          "text": "Stream large expense CSV exports from the report query. When exporting more than one reporting period."
+        }
+      }
+    },
+    {
+      "id": "connector-hook-timing",
+      "family": "connector",
+      "input": {
+        "guidance": "Allow a signed callback only within five minutes of the partner timestamp.",
+        "applicability": "When the vendor includes a signed timestamp header.",
+        "scope": {
+          "modules": [
+            "connector"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/connector-hook-timing",
+          "text": "Allow a signed callback only within five minutes of the partner timestamp. When the vendor includes a signed timestamp header."
+        }
+      }
+    },
+    {
+      "id": "connector-hook-dedupe",
+      "family": "connector",
+      "input": {
+        "guidance": "Deduplicate signed webhook deliveries by the vendor event identifier.",
+        "applicability": "When writing asynchronous webhook events to the inbox.",
+        "scope": {
+          "modules": [
+            "connector"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/connector-hook-dedupe",
+          "text": "Deduplicate signed webhook deliveries by the vendor event identifier. When writing asynchronous webhook events to the inbox."
+        }
+      }
+    },
+    {
+      "id": "connector-hook-errors",
+      "family": "connector",
+      "input": {
+        "guidance": "Return a canonical partner error code for malformed callback JSON.",
+        "applicability": "When decoding already verified request bytes.",
+        "scope": {
+          "modules": [
+            "connector"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/connector-hook-errors",
+          "text": "Return a canonical partner error code for malformed callback JSON. When decoding already verified request bytes."
+        }
+      }
+    },
+    {
+      "id": "connector-hook-mapping",
+      "family": "connector",
+      "input": {
+        "guidance": "Use the provider's versioned field mapping to normalize callback objects.",
+        "applicability": "When persisting the decoded representation of a partner event.",
+        "scope": {
+          "modules": [
+            "connector"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/connector-hook-mapping",
+          "text": "Use the provider's versioned field mapping to normalize callback objects. When persisting the decoded representation of a partner event."
+        }
+      }
+    },
+    {
+      "id": "connector-replay-clock",
+      "family": "connector",
+      "input": {
+        "guidance": "Freeze the clock when generating timestamped webhook replay fixtures.",
+        "applicability": "When an integration fixture asserts expiration.",
+        "scope": {
+          "modules": [
+            "connector"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/connector-replay-clock",
+          "text": "Freeze the clock when generating timestamped webhook replay fixtures. When an integration fixture asserts expiration."
+        }
+      }
+    },
+    {
+      "id": "warehouse-stats-bucket",
+      "family": "warehouse",
+      "input": {
+        "guidance": "Bucket movement totals on the warehouse's local calendar.",
+        "applicability": "When a dashboard reports daily rather than hourly results.",
+        "scope": {
+          "modules": [
+            "warehouse"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/warehouse-stats-bucket",
+          "text": "Bucket movement totals on the warehouse's local calendar. When a dashboard reports daily rather than hourly results."
+        }
+      }
+    },
+    {
+      "id": "warehouse-stats-units",
+      "family": "warehouse",
+      "input": {
+        "guidance": "Display warehouse movement quantities in the product's inventory units.",
+        "applicability": "When adding product quantities to an operator view.",
+        "scope": {
+          "modules": [
+            "warehouse"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/warehouse-stats-units",
+          "text": "Display warehouse movement quantities in the product's inventory units. When adding product quantities to an operator view."
+        }
+      }
+    },
+    {
+      "id": "warehouse-stats-empty",
+      "family": "warehouse",
+      "input": {
+        "guidance": "Return empty buckets for periods with zero movements.",
+        "applicability": "When drawing a contiguous time-series graph.",
+        "scope": {
+          "modules": [
+            "warehouse"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/warehouse-stats-empty",
+          "text": "Return empty buckets for periods with zero movements. When drawing a contiguous time-series graph."
+        }
+      }
+    },
+    {
+      "id": "warehouse-queue-acks",
+      "family": "warehouse",
+      "input": {
+        "guidance": "Acknowledge scanner messages after the movement worker commits.",
+        "applicability": "When the queue subscriber handles successful delivery.",
+        "scope": {
+          "modules": [
+            "warehouse"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/warehouse-queue-acks",
+          "text": "Acknowledge scanner messages after the movement worker commits. When the queue subscriber handles successful delivery."
+        }
+      }
+    },
+    {
+      "id": "warehouse-queue-topic",
+      "family": "warehouse",
+      "input": {
+        "guidance": "Publish warehouse movement updates to the topic for their site.",
+        "applicability": "When integrating a scanner in a new warehouse.",
+        "scope": {
+          "modules": [
+            "warehouse"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/warehouse-queue-topic",
+          "text": "Publish warehouse movement updates to the topic for their site. When integrating a scanner in a new warehouse."
+        }
+      }
+    },
+    {
+      "id": "search-customer-filters",
+      "family": "search",
+      "input": {
+        "guidance": "Normalize customer product filters before building index queries.",
+        "applicability": "When accepting machine-oriented search filter parameters.",
+        "scope": {
+          "modules": [
+            "search"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/search-customer-filters",
+          "text": "Normalize customer product filters before building index queries. When accepting machine-oriented search filter parameters."
+        }
+      }
+    },
+    {
+      "id": "search-customer-page",
+      "family": "search",
+      "input": {
+        "guidance": "Use a stable cursor when paginating customer search results.",
+        "applicability": "When a public search endpoint adds pagination.",
+        "scope": {
+          "modules": [
+            "search"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/search-customer-page",
+          "text": "Use a stable cursor when paginating customer search results. When a public search endpoint adds pagination."
+        }
+      }
+    },
+    {
+      "id": "search-customer-labels",
+      "family": "search",
+      "input": {
+        "guidance": "Use localized product labels to render the public search response.",
+        "applicability": "When returning display fields from the product index.",
+        "scope": {
+          "modules": [
+            "search"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/search-customer-labels",
+          "text": "Use localized product labels to render the public search response. When returning display fields from the product index."
+        }
+      }
+    },
+    {
+      "id": "search-reconcile-metrics",
+      "family": "search",
+      "input": {
+        "guidance": "Log the number of stale indexed products during nightly reconciliation.",
+        "applicability": "When adding health metrics to the search maintenance task.",
+        "scope": {
+          "modules": [
+            "search"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/search-reconcile-metrics",
+          "text": "Log the number of stale indexed products during nightly reconciliation. When adding health metrics to the search maintenance task."
+        }
+      }
+    },
+    {
+      "id": "search-reconcile-privacy",
+      "family": "search",
+      "input": {
+        "guidance": "Omit customer identifiers from search discrepancy reports.",
+        "applicability": "When exporting operator reports beyond the search team.",
+        "scope": {
+          "modules": [
+            "search"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/search-reconcile-privacy",
+          "text": "Omit customer identifiers from search discrepancy reports. When exporting operator reports beyond the search team."
+        }
+      }
+    },
+    {
+      "id": "audit-worker-batches",
+      "family": "audit",
+      "input": {
+        "guidance": "Batch CDC audit events in monotonically numbered chunks.",
+        "applicability": "When consuming a replicated audit event stream.",
+        "scope": {
+          "modules": [
+            "audit"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/audit-worker-batches",
+          "text": "Batch CDC audit events in monotonically numbered chunks. When consuming a replicated audit event stream."
+        }
+      }
+    },
+    {
+      "id": "audit-worker-retry",
+      "family": "audit",
+      "input": {
+        "guidance": "Retry the failed audit publish once using the original event ID.",
+        "applicability": "When a broker reports an ambiguous delivery.",
+        "scope": {
+          "modules": [
+            "audit"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/audit-worker-retry",
+          "text": "Retry the failed audit publish once using the original event ID. When a broker reports an ambiguous delivery."
+        }
+      }
+    },
+    {
+      "id": "audit-events-order",
+      "family": "audit",
+      "input": {
+        "guidance": "Order audit event groups by descending newest event timestamp.",
+        "applicability": "When presenting groups in a paginated view.",
+        "scope": {
+          "modules": [
+            "audit"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/audit-events-order",
+          "text": "Order audit event groups by descending newest event timestamp. When presenting groups in a paginated view."
+        }
+      }
+    },
+    {
+      "id": "audit-events-export",
+      "family": "audit",
+      "input": {
+        "guidance": "Redact personal data when exporting audit events.",
+        "applicability": "When enabling a customer-facing audit download.",
+        "scope": {
+          "modules": [
+            "audit"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/audit-events-export",
+          "text": "Redact personal data when exporting audit events. When enabling a customer-facing audit download."
+        }
+      }
+    },
+    {
+      "id": "dashboard-history-reset",
+      "family": "dashboard",
+      "input": {
+        "guidance": "Clear dashboard query filters when switching the active account.",
+        "applicability": "When restoring a dashboard URL across different accounts.",
+        "scope": {
+          "modules": [
+            "dashboard"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/dashboard-history-reset",
+          "text": "Clear dashboard query filters when switching the active account. When restoring a dashboard URL across different accounts."
+        }
+      }
+    },
+    {
+      "id": "dashboard-history-preset",
+      "family": "dashboard",
+      "input": {
+        "guidance": "Translate filter preset IDs to their current display titles.",
+        "applicability": "When showing a filter preset picker.",
+        "scope": {
+          "modules": [
+            "dashboard"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/dashboard-history-preset",
+          "text": "Translate filter preset IDs to their current display titles. When showing a filter preset picker."
+        }
+      }
+    },
+    {
+      "id": "dashboard-history-date",
+      "family": "dashboard",
+      "input": {
+        "guidance": "Serialize restored dashboard date bounds in ISO 8601.",
+        "applicability": "When sharing a time range through a dashboard link.",
+        "scope": {
+          "modules": [
+            "dashboard"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/dashboard-history-date",
+          "text": "Serialize restored dashboard date bounds in ISO 8601. When sharing a time range through a dashboard link."
+        }
+      }
+    },
+    {
+      "id": "dashboard-history-cache",
+      "family": "dashboard",
+      "input": {
+        "guidance": "Keep filter-specific dashboard results separate in the browser cache.",
+        "applicability": "When switching between two saved filter sets.",
+        "scope": {
+          "modules": [
+            "dashboard"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/dashboard-history-cache",
+          "text": "Keep filter-specific dashboard results separate in the browser cache. When switching between two saved filter sets."
+        }
+      }
+    },
+    {
+      "id": "catalog-category-sort",
+      "family": "catalog",
+      "input": {
+        "guidance": "Use category priority before label order in public browsing.",
+        "applicability": "When adding manual merchandising order to a catalog.",
+        "scope": {
+          "modules": [
+            "catalog"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/catalog-category-sort",
+          "text": "Use category priority before label order in public browsing. When adding manual merchandising order to a catalog."
+        }
+      }
+    },
+    {
+      "id": "catalog-category-cursor",
+      "family": "catalog",
+      "input": {
+        "guidance": "Keep the cursor stable when a public category uses an item sort key.",
+        "applicability": "When implementing cursor pagination for configured ordering.",
+        "scope": {
+          "modules": [
+            "catalog"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/catalog-category-cursor",
+          "text": "Keep the cursor stable when a public category uses an item sort key. When implementing cursor pagination for configured ordering."
+        }
+      }
+    },
+    {
+      "id": "catalog-category-labels",
+      "family": "catalog",
+      "input": {
+        "guidance": "Prefer the localized title when rendering category inventory links.",
+        "applicability": "When preparing localized product name output.",
+        "scope": {
+          "modules": [
+            "catalog"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/catalog-category-labels",
+          "text": "Prefer the localized title when rendering category inventory links. When preparing localized product name output."
+        }
+      }
+    },
+    {
+      "id": "catalog-category-images",
+      "family": "catalog",
+      "input": {
+        "guidance": "Show a default icon for items without a category cover image.",
+        "applicability": "When designing the category image grid.",
+        "scope": {
+          "modules": [
+            "catalog"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/catalog-category-images",
+          "text": "Show a default icon for items without a category cover image. When designing the category image grid."
+        }
+      }
+    },
+    {
+      "id": "delivery-status-locale",
+      "family": "delivery",
+      "input": {
+        "guidance": "Format tracking progress times in the destination's time zone.",
+        "applicability": "When displaying an event that has a provider timestamp.",
+        "scope": {
+          "modules": [
+            "delivery"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/delivery-status-locale",
+          "text": "Format tracking progress times in the destination's time zone. When displaying an event that has a provider timestamp."
+        }
+      }
+    },
+    {
+      "id": "delivery-status-new",
+      "family": "delivery",
+      "input": {
+        "guidance": "Treat tracking as unknown until the first provider update arrives.",
+        "applicability": "When a new label has never received a tracking event.",
+        "scope": {
+          "modules": [
+            "delivery"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/delivery-status-new",
+          "text": "Treat tracking as unknown until the first provider update arrives. When a new label has never received a tracking event."
+        }
+      }
+    },
+    {
+      "id": "delivery-status-limits",
+      "family": "delivery",
+      "input": {
+        "guidance": "Honor the partner's retry interval when fetching tracking progress.",
+        "applicability": "When refreshing a provider's response after a limit.",
+        "scope": {
+          "modules": [
+            "delivery"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/delivery-status-limits",
+          "text": "Honor the partner's retry interval when fetching tracking progress. When refreshing a provider's response after a limit."
+        }
+      }
+    },
+    {
+      "id": "delivery-cancel-notify",
+      "family": "delivery",
+      "input": {
+        "guidance": "Notify the warehouse when an order is canceled before handoff.",
+        "applicability": "When releasing a picking reservation after cancellation.",
+        "scope": {
+          "modules": [
+            "delivery"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/delivery-cancel-notify",
+          "text": "Notify the warehouse when an order is canceled before handoff. When releasing a picking reservation after cancellation."
+        }
+      }
+    },
+    {
+      "id": "delivery-cancel-retain",
+      "family": "delivery",
+      "input": {
+        "guidance": "Retain the partner cancellation reason alongside the delivery status.",
+        "applicability": "When a provider sends a reason code for later reporting.",
+        "scope": {
+          "modules": [
+            "delivery"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/delivery-cancel-retain",
+          "text": "Retain the partner cancellation reason alongside the delivery status. When a provider sends a reason code for later reporting."
+        }
+      }
+    },
+    {
+      "id": "quota-border",
+      "family": "quota",
+      "input": {
+        "guidance": "Calculate the credit window from the last processed ledger mark when approving a download.",
+        "applicability": "When admitting an export against the outstanding byte allowance.",
+        "scope": {
+          "files": [
+            "services/quota/bulk_export.py"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/quota-border",
+          "text": "Calculate the credit window from the last processed ledger mark when approving a download. When admitting an export against the outstanding byte allowance."
+        }
+      }
+    },
+    {
+      "id": "audit-import",
+      "family": "audit",
+      "input": {
+        "guidance": "Preserve the originator's clock and identity for appended externally sourced entries.",
+        "applicability": "When mapping an entry from the historical migration envelope.",
+        "scope": {
+          "files": [
+            "services/audit/import.py"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/audit-import",
+          "text": "Preserve the originator's clock and identity for appended externally sourced entries. When mapping an entry from the historical migration envelope."
+        }
+      }
+    },
+    {
+      "id": "reports-cells",
+      "family": "reports",
+      "input": {
+        "guidance": "Keep line breaks inside quoted fields when producing the spreadsheet feed.",
+        "applicability": "When a note can extend over several lines in a generated spreadsheet.",
+        "scope": {
+          "files": [
+            "services/reports/spreadsheet.py"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/reports-cells",
+          "text": "Keep line breaks inside quoted fields when producing the spreadsheet feed. When a note can extend over several lines in a generated spreadsheet."
+        }
+      }
+    },
+    {
+      "id": "search-guests",
+      "family": "search",
+      "input": {
+        "guidance": "Put guests' catalog lookups on the overflow segment so they cannot displace signed-in traffic.",
+        "applicability": "When requests have no account session and use the anonymous product route.",
+        "scope": {
+          "files": [
+            "services/search/guests.py"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/search-guests",
+          "text": "Put guests' catalog lookups on the overflow segment so they cannot displace signed-in traffic. When requests have no account session and use the anonymous product route."
+        }
+      }
+    },
+    {
+      "id": "warehouse-corrections",
+      "family": "warehouse",
+      "input": {
+        "guidance": "Write a compensating entry with the original adjustment key when correcting a scanner error.",
+        "applicability": "When correcting a previously confirmed count from a scanner.",
+        "scope": {
+          "files": [
+            "services/warehouse/corrections.py"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/warehouse-corrections",
+          "text": "Write a compensating entry with the original adjustment key when correcting a scanner error. When correcting a previously confirmed count from a scanner."
+        }
+      }
+    },
+    {
+      "id": "delivery-return",
+      "family": "delivery",
+      "input": {
+        "guidance": "Advance to return-in-transit only after the carrier first scans the label.",
+        "applicability": "When the label exists for a reverse shipment but pickup has yet to happen.",
+        "scope": {
+          "files": [
+            "services/delivery/returns.py"
+          ]
+        },
+        "evidence": {
+          "source_id": "operations-v2/delivery-return",
+          "text": "Advance to return-in-transit only after the carrier first scans the label. When the label exists for a reverse shipment but pickup has yet to happen."
+        }
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "id": "stock-adjust",
+      "family": "stock",
+      "split": "dev",
+      "query": "Update stock quantities and notify reservations when the committed quantity actually changes.",
+      "files": [
+        "services/stock/adjust.py"
+      ],
+      "expected": {
+        "stock-event": [],
+        "stock-noop": []
+      }
+    },
+    {
+      "id": "stock-rebuild",
+      "family": "stock",
+      "split": "dev",
+      "query": "Add immediate inventory adjustment notifications to the reconstructive backfill.",
+      "files": [
+        "services/stock/migrations/rebuild.py"
+      ],
+      "expected": {
+        "stock-pipeline": [
+          "services/stock/migrations/rebuild.py"
+        ]
+      },
+      "forbidden": {
+        "stock-event": []
+      }
+    },
+    {
+      "id": "invoice-pay",
+      "family": "invoice",
+      "split": "dev",
+      "query": "Implement checkout invoice conversion to payable totals with sub-cent input.",
+      "files": [
+        "services/invoice/checkout.py"
+      ],
+      "expected": {
+        "invoice-round": []
+      }
+    },
+    {
+      "id": "invoice-history",
+      "family": "invoice",
+      "split": "dev",
+      "query": "Make recalculation of historical bills stable after a VAT rate change.",
+      "files": [
+        "services/invoice/history.py"
+      ],
+      "expected": {
+        "invoice-tax": []
+      }
+    },
+    {
+      "id": "import-preview",
+      "family": "import",
+      "split": "holdout",
+      "query": "Let operators dry-run ingesting a supplier spreadsheet and inspect rejected records.",
+      "files": [
+        "services/import/preview.py"
+      ],
+      "expected": {
+        "import-stage": []
+      }
+    },
+    {
+      "id": "import-resume",
+      "family": "import",
+      "split": "holdout",
+      "query": "Resume after a failed batch during a bulk file import.",
+      "files": [
+        "services/import/process.py"
+      ],
+      "expected": {
+        "import-batches": []
+      }
+    },
+    {
+      "id": "import-all",
+      "family": "import",
+      "split": "holdout",
+      "query": "Add a previewable bulk import that can safely retry only the failed parts.",
+      "files": [
+        "services/import/csv.py"
+      ],
+      "expected": {
+        "import-batches": [],
+        "import-stage": []
+      }
+    },
+    {
+      "id": "quota-display",
+      "family": "quota",
+      "split": "holdout",
+      "query": "Add a display of how much room an account has left.",
+      "files": [
+        "services/quota/view.py"
+      ],
+      "expected": {
+        "quota-compute": []
+      }
+    },
+    {
+      "id": "quota-preview",
+      "family": "quota",
+      "split": "holdout",
+      "query": "Estimate projected capacity after the currently queued requests go through.",
+      "files": [
+        "services/quota/preview.py"
+      ],
+      "expected": {
+        "quota-preview": []
+      },
+      "forbidden": {
+        "quota-compute": []
+      }
+    },
+    {
+      "id": "quota-two-files",
+      "family": "quota",
+      "split": "holdout",
+      "query": "Expose capacity on the dashboard and a separate live what-if response.",
+      "files": [
+        "services/quota/service.py",
+        "services/quota/preview.py"
+      ],
+      "expected": {
+        "quota-compute": [
+          "services/quota/service.py"
+        ],
+        "quota-preview": [
+          "services/quota/preview.py"
+        ]
+      },
+      "forbidden": {
+        "quota-compute": [
+          "services/quota/preview.py"
+        ]
+      }
+    },
+    {
+      "id": "report-new",
+      "family": "reports",
+      "split": "holdout",
+      "query": "Download monthly expense reports as CSV with localized names.",
+      "files": [
+        "services/reports/monthly.py"
+      ],
+      "expected": {
+        "report-utf8": []
+      },
+      "forbidden": {
+        "report-replaced": []
+      }
+    },
+    {
+      "id": "report-legacy",
+      "family": "reports",
+      "split": "holdout",
+      "query": "Move spreadsheet export to a new route. Legacy docs refer to ISO-8859-1.",
+      "files": [
+        "services/reports/export.py"
+      ],
+      "expected": {
+        "report-utf8": []
+      },
+      "forbidden": {
+        "report-replaced": []
+      }
+    },
+    {
+      "id": "connector-hook",
+      "family": "connector",
+      "split": "holdout",
+      "query": "Add an endpoint to receive a new vendor's signed callback.",
+      "files": [
+        "services/connector/vendor.py"
+      ],
+      "expected": {
+        "connector-verify": []
+      },
+      "forbidden": {
+        "connector-test": []
+      }
+    },
+    {
+      "id": "connector-replay",
+      "family": "connector",
+      "split": "holdout",
+      "query": "Add a signed sample for the QA webhook replay test and exercise verification.",
+      "files": [
+        "services/connector/tests/replay.py"
+      ],
+      "expected": {
+        "connector-verify": [],
+        "connector-test": []
+      }
+    },
+    {
+      "id": "connector-bytes",
+      "family": "connector",
+      "split": "holdout",
+      "query": "Store signed partner JSON payloads before decoding and normalizing fields.",
+      "files": [
+        "services/connector/normalized.py"
+      ],
+      "expected": {
+        "connector-verify": []
+      }
+    },
+    {
+      "id": "warehouse-sum",
+      "family": "warehouse",
+      "split": "holdout",
+      "query": "Show movement counts per hour for a single warehouse.",
+      "files": [
+        "services/warehouse/stats.py"
+      ],
+      "expected": {
+        "warehouse-count": []
+      }
+    },
+    {
+      "id": "warehouse-publish",
+      "family": "warehouse",
+      "split": "holdout",
+      "query": "Handle publishers retrying scanner messages when requests time out.",
+      "files": [
+        "services/warehouse/queue.py"
+      ],
+      "expected": {
+        "warehouse-queue": []
+      }
+    },
+    {
+      "id": "warehouse-both",
+      "family": "warehouse",
+      "split": "holdout",
+      "query": "Add a route that enqueues movement and another that presents today's movement count.",
+      "files": [
+        "services/warehouse/updates.py",
+        "services/warehouse/stats.py"
+      ],
+      "expected": {
+        "warehouse-count": [],
+        "warehouse-queue": []
+      }
+    },
+    {
+      "id": "search-list",
+      "family": "search",
+      "split": "holdout",
+      "query": "Add a customer endpoint to find discontinued and replacement products by label.",
+      "files": [
+        "services/search/customer.py"
+      ],
+      "expected": {
+        "search-index": []
+      },
+      "forbidden": {
+        "search-internal": []
+      }
+    },
+    {
+      "id": "search-reconcile",
+      "family": "search",
+      "split": "holdout",
+      "query": "Show an operator the canonical product row when they investigate stale search results.",
+      "files": [
+        "services/search/reconcile.py"
+      ],
+      "expected": {
+        "search-internal": []
+      },
+      "forbidden": {
+        "search-index": []
+      }
+    },
+    {
+      "id": "search-both",
+      "family": "search",
+      "split": "holdout",
+      "query": "Implement both a customer product lookup and a private discrepancy check.",
+      "files": [
+        "services/search/customer.py",
+        "services/search/reconcile.py"
+      ],
+      "expected": {
+        "search-index": [
+          "services/search/customer.py"
+        ],
+        "search-internal": [
+          "services/search/reconcile.py"
+        ]
+      },
+      "forbidden": {
+        "search-index": [
+          "services/search/reconcile.py"
+        ]
+      }
+    },
+    {
+      "id": "audit-retry",
+      "family": "audit",
+      "split": "holdout",
+      "query": "Retry lost writes to the event stream through the worker.",
+      "files": [
+        "services/audit/worker.py"
+      ],
+      "expected": {
+        "audit-actor": []
+      }
+    },
+    {
+      "id": "audit-filter",
+      "family": "audit",
+      "split": "holdout",
+      "query": "Allow users to group audit records by event across renamed display labels.",
+      "files": [
+        "services/audit/events.py"
+      ],
+      "expected": {
+        "audit-text": []
+      }
+    },
+    {
+      "id": "dashboard-restore",
+      "family": "dashboard",
+      "split": "holdout",
+      "query": "Make dashboard links load the previously saved set of filters.",
+      "files": [
+        "web/dashboard/history.ts"
+      ],
+      "expected": {
+        "dashboard-layout": []
+      }
+    },
+    {
+      "id": "catalog-public",
+      "family": "catalog",
+      "split": "holdout",
+      "query": "Create public category pages that paginate product inventory.",
+      "files": [
+        "services/catalog/category.py"
+      ],
+      "expected": {
+        "catalog-archive": []
+      },
+      "forbidden": {
+        "catalog-v0": []
+      }
+    },
+    {
+      "id": "delivery-unavailable",
+      "family": "delivery",
+      "split": "holdout",
+      "query": "Keep displaying progress when the parcel tracking vendor times out.",
+      "files": [
+        "services/delivery/status.py"
+      ],
+      "expected": {
+        "delivery-fallback": []
+      },
+      "forbidden": {
+        "delivery-cancel": []
+      }
+    },
+    {
+      "id": "delivery-canceled",
+      "family": "delivery",
+      "split": "holdout",
+      "query": "Process definitive cancellation callbacks.",
+      "files": [
+        "services/delivery/cancellation.py"
+      ],
+      "expected": {
+        "delivery-cancel": []
+      },
+      "forbidden": {
+        "delivery-fallback": []
+      }
+    },
+    {
+      "id": "delivery-both",
+      "family": "delivery",
+      "split": "holdout",
+      "query": "Support both temporary outages and explicit cancellation in two delivery handlers.",
+      "files": [
+        "services/delivery/status.py",
+        "services/delivery/cancellation.py"
+      ],
+      "expected": {
+        "delivery-cancel": [
+          "services/delivery/cancellation.py"
+        ],
+        "delivery-fallback": [
+          "services/delivery/status.py"
+        ]
+      },
+      "forbidden": {
+        "delivery-fallback": [
+          "services/delivery/cancellation.py"
+        ]
+      }
+    },
+    {
+      "id": "negative-images",
+      "family": "unrelated",
+      "split": "holdout",
+      "query": "Allow editing the focus point in uploaded cover photographs.",
+      "files": [
+        "web/media/crop.ts"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-acronyms",
+      "family": "unrelated",
+      "split": "holdout",
+      "query": "Define the payment acronym in the developer manual.",
+      "files": [
+        "docs/glossary.md"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-reports",
+      "family": "reports",
+      "split": "holdout",
+      "query": "Fix a CSS margin in the service's bundled report landing page.",
+      "files": [
+        "services/reports/assets/style.css"
+      ],
+      "expected": {},
+      "forbidden": {
+        "report-utf8": [],
+        "report-replaced": []
+      }
+    },
+    {
+      "id": "case-quota-border",
+      "family": "quota",
+      "split": "holdout",
+      "query": "Add an export route that admits requests under the account's remaining capacity for the current usage period.",
+      "files": [
+        "services/quota/bulk_export.py"
+      ],
+      "expected": {
+        "quota-border": [
+          "services/quota/bulk_export.py"
+        ]
+      }
+    },
+    {
+      "id": "case-audit-import",
+      "family": "audit",
+      "split": "holdout",
+      "query": "Accept transferred audit events and keep their original timing and ownership when saving them.",
+      "files": [
+        "services/audit/import.py"
+      ],
+      "expected": {
+        "audit-import": [
+          "services/audit/import.py"
+        ]
+      }
+    },
+    {
+      "id": "case-reports-cells",
+      "family": "reports",
+      "split": "holdout",
+      "query": "Add a report export that includes long user-entered notes, including those containing newlines.",
+      "files": [
+        "services/reports/spreadsheet.py"
+      ],
+      "expected": {
+        "reports-cells": [
+          "services/reports/spreadsheet.py"
+        ]
+      }
+    },
+    {
+      "id": "case-search-guests",
+      "family": "search",
+      "split": "holdout",
+      "query": "Add a public product-search route usable without signing in and preserve existing service levels.",
+      "files": [
+        "services/search/guests.py"
+      ],
+      "expected": {
+        "search-guests": [
+          "services/search/guests.py"
+        ]
+      }
+    },
+    {
+      "id": "case-warehouse-corrections",
+      "family": "warehouse",
+      "split": "holdout",
+      "query": "Let an operator undo a stock count after someone noticed a scanner mistake.",
+      "files": [
+        "services/warehouse/corrections.py"
+      ],
+      "expected": {
+        "warehouse-corrections": [
+          "services/warehouse/corrections.py"
+        ]
+      }
+    },
+    {
+      "id": "case-delivery-return",
+      "family": "delivery",
+      "split": "holdout",
+      "query": "Add progress updates for parcels coming back after a return label is generated.",
+      "files": [
+        "services/delivery/returns.py"
+      ],
+      "expected": {
+        "delivery-return": [
+          "services/delivery/returns.py"
+        ]
+      }
+    },
+    {
+      "id": "negative-01",
+      "family": "import",
+      "split": "holdout",
+      "query": "Fix headings and links in the operator guide.",
+      "files": [
+        "services/import/docs/operator.md"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-02",
+      "family": "import",
+      "split": "holdout",
+      "query": "Rename a toolbar tooltip and keep its action wired as before.",
+      "files": [
+        "services/import/preview.py"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-03",
+      "family": "quota",
+      "split": "holdout",
+      "query": "Move the account overview heading above the existing card.",
+      "files": [
+        "services/quota/view.py"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-04",
+      "family": "quota",
+      "split": "holdout",
+      "query": "Add an accessible label to the help button.",
+      "files": [
+        "services/quota/preview.py"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-05",
+      "family": "reports",
+      "split": "holdout",
+      "query": "Correct the report screen's title without changing the generated file.",
+      "files": [
+        "services/reports/monthly.py"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-06",
+      "family": "reports",
+      "split": "holdout",
+      "query": "Replace the chart icon with an outline version.",
+      "files": [
+        "services/reports/assets/icon.svg"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-07",
+      "family": "connector",
+      "split": "holdout",
+      "query": "Rename a local debug label that never leaves the process.",
+      "files": [
+        "services/connector/vendor.py"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-08",
+      "family": "connector",
+      "split": "holdout",
+      "query": "Reorder vendor contact details in the setup guide.",
+      "files": [
+        "services/connector/docs/sandbox.md"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-09",
+      "family": "warehouse",
+      "split": "holdout",
+      "query": "Change the default help link in the metric screen.",
+      "files": [
+        "services/warehouse/stats.py"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-10",
+      "family": "warehouse",
+      "split": "holdout",
+      "query": "Fix a typo in a comment about the scanner cable.",
+      "files": [
+        "services/warehouse/queue.py"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-11",
+      "family": "search",
+      "split": "holdout",
+      "query": "Correct capitalization in a help string shown next to the search box.",
+      "files": [
+        "services/search/customer.py"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-12",
+      "family": "search",
+      "split": "holdout",
+      "query": "Move a maintenance comment closer to the function it describes.",
+      "files": [
+        "services/search/reconcile.py"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-13",
+      "family": "audit",
+      "split": "holdout",
+      "query": "Add a keyboard shortcut for opening the activity help panel.",
+      "files": [
+        "services/audit/events.py"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-14",
+      "family": "audit",
+      "split": "holdout",
+      "query": "Darken the status badge illustration.",
+      "files": [
+        "services/audit/static/status.svg"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-15",
+      "family": "dashboard",
+      "split": "holdout",
+      "query": "Rename an analytics event for showing the history button.",
+      "files": [
+        "web/dashboard/history.ts"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-16",
+      "family": "catalog",
+      "split": "holdout",
+      "query": "Read catalog order in a help-only screenshot used by documentation.",
+      "files": [
+        "services/catalog/category.py"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-17",
+      "family": "catalog",
+      "split": "holdout",
+      "query": "Update category card spacing for small screens.",
+      "files": [
+        "services/catalog/static/grid.css"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-18",
+      "family": "delivery",
+      "split": "holdout",
+      "query": "Translate the title of a tracking help dialog.",
+      "files": [
+        "services/delivery/status.py"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-19",
+      "family": "delivery",
+      "split": "holdout",
+      "query": "Delete a dead comment about a demo order status.",
+      "files": [
+        "services/delivery/cancellation.py"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-20",
+      "family": "unrelated",
+      "split": "holdout",
+      "query": "Add a color token called warehouse-event for dashboard illustrations.",
+      "files": [
+        "web/design/color.ts"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-21",
+      "family": "unrelated",
+      "split": "holdout",
+      "query": "Update a license link after a domain move.",
+      "files": [
+        "docs/license.md"
+      ],
+      "expected": {}
+    },
+    {
+      "id": "negative-invoice-copy",
+      "family": "invoice",
+      "split": "dev",
+      "query": "Change the title of the help popover on the invoice screen.",
+      "files": [
+        "services/invoice/help.py"
+      ],
+      "expected": {}
+    }
+  ]
+}
