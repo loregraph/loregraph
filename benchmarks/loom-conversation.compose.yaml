@@ -1,0 +1,5 @@
+services:
+  loom:
+    environment:
+      # Keep every labeled passage searchable, including similar turns.
+      LOOM_BULK_CONFLICT_CHECK_MAX_ENTRIES: "0"

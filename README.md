@@ -2,7 +2,7 @@
 
 LoreGraph helps coding agents remember what reviewers taught them about a repository. An agent can recall a decision when it works on a related file and show the review comment behind it.
 
-[Try the demo](#try-the-demo) · [Install LoreGraph](docs/README.md#install-loregraph) · [Connect an agent](docs/agents.md)
+[Try the demo](#try-the-demo) · [Install LoreGraph](docs/README.md#install-loregraph) · [Connect an agent](docs/agents.md) · [Benchmarks](benchmarks/README.md)
 
 Two reviews catch the same checkout bug. One asks for receipt emails to wait until the order commits. The other asks the same of shipping notifications. LoreGraph proposes a single rule. The reviewer can compare both quotes, edit the wording, and decide whether to merge.
 

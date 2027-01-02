@@ -1,5 +1,7 @@
 # LoreGraph documentation
 
+Retrieval benchmarks: [LoCoMo](../benchmarks/locomo.md) · [Known-file recall](../benchmarks/known-file-recall.md)
+
 ## Install LoreGraph
 
 Use the setup guide from the same revision you plan to install. For a shared
